@@ -6,7 +6,7 @@ accepts a multiplier. Only the simulation moves stock. `WorldService` is
 the server's sole tick writer. It publishes immutable full frames to the
 HTTP cache and independently drained WebSocket outboxes. No client holds
 a live simulation reference. See [runtime](RUNTIME.md) for the v3 contract
-and [broadcast](BROADCAST.md) for the shared director and voice path.
+and [broadcast](BROADCAST.md) for the shared Narrator and voice path.
 Time zero is 08:00. The core uses metres, seconds, kilograms, pascals and
 radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 
@@ -14,28 +14,30 @@ Pause and ticks share the world writer lock. Pause stops the active-time
 stopwatch (including shot timing), cancels production and publishes the
 frozen frame before acknowledging. Heartbeat and fan-out continue on wall
 time; fractional step debt survives but paused wall time never accrues.
-No director polling or production happens while stopped. Resume restarts
+No Narrator polling or production happens while stopped. Resume restarts
 the same clock and simulation. The state is not persisted.
 
-## One director per world
+## One Narrator per world
 
 `WorldService.Capture` polls one `BroadcastDesk`, not one per client.
 It tracks watched airtime, new events, crossing ownership and shot age on
 the world thread. `Director.Rank` supplies hints. A single background
-`IDirectorBrain` request sees a frozen situation report, not mutable simulation
-state or sockets. `Studio` asks for a strict JSON picture, rationale and
-booth cue with a ready-to-speak sentence. The model picks every pane, not
+`INarrator` request sees a frozen situation report, not mutable simulation
+state or sockets. `Studio` asks for a strict JSON picture, rationale, tone and
+complete exchange or silence. The model picks every pane, not
 just the winning score. The tick polls completion; it never awaits a model.
 
 The desk checks the current world and timing before committing the plan.
 Repairs and unavailable, stale or rejected results use deterministic core
-rules. Commentary production and playback hold the picture. The last
+rules. Speech is prepared in parallel behind the outgoing shot; the next
+picture and all its timed lines are released together. Only aired exchanges
+enter the ten-exchange memory. Event counters use simulation time. The last
 subscriber leaving or a pause cancels the session; a new audience cannot
 inherit a pending result. The desk sends one plan through the existing v3
 outboxes. Godot composes its own views and may override the layout locally.
 Embedded mode uses `Director.Direct` without a server, key or network.
 
-The single server ledger reserves and settles direction, additional writing
+The single server ledger reserves and settles combined direction/writing
 and speech against the same daily limit. Direction slows first and then
 leaves a voice reserve. See [costs and credentials](BROADCAST.md#costs-and-credentials).
 

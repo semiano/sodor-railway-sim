@@ -193,23 +193,30 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
   The AI and desk label a two-way split `split2`; v3 still sends `split`
   so existing viewers need no major upgrade. Optional diagnostics are
   `source` (`ai`, `rules-fallback`, `rules-repair`), `rationale`,
-  `latencyMs` (director request), `costUsd` (direction including cue,
+  `tone` (segment mood), `latencyMs` (Narrator text request), `costUsd` (direction including script,
   not speech) and `ruleLeader` (highest-ranked heuristic suggestion).
   Treat text as data. The first slot defines commentary focus.
-* `commentary`: future lines only. Sequence increases within a server run;
+* `commentary`: future exchanges only. The server sends all lines at the cut.
+  `exchange` identifies the plan sequence (zero for offline captions);
+  `gapMs` is the delay after the previous clip ends, zero on the opening line.
+  Both fields default to zero on older senders. Sequence increases within a server run;
   reset on reconnect. Read in sequence without overlaps. `duration` is seconds;
   priority 2 breaks a quiet interval, 1 is ordinary. Fetch non-null
   `audioUrl` via same-origin `GET /api/audio/{id}.mp3`; on 404 use captions.
 
 `GET /api/broadcast` reports plan, latest 20 decisions (newest first),
-viewers, energy, configured flag, budget and limit. Each committed plan
-also has a structured `Director` log entry. `/metrics` includes
+viewers, energy, configured flag, budget, limit, exchanges, spoken, rejects
+and pipeline. Each committed plan has a structured `Narrator` log entry. `/metrics` includes
 `sodor_broadcast_` gauges `viewers`, `energy`, `spend_usd`, `budget_reached`
-and counter `lines_total`. `sodor_director_ai_decisions`,
-`sodor_director_fallbacks` and `sodor_director_repairs` count committed
+and counters `lines_total` (including captions), `exchanges_total` (aired scripts),
+`lines_spoken_total` (lines sent with audio, not a client receipt),
+`repetition_rejects_total`, plus `average_lines` per aired script and
+`pipeline_hit_rate` (fully voiced cuts / scripts sent for preparation).
+`sodor_narrator_ai_decisions`, `sodor_narrator_fallbacks` and `sodor_narrator_repairs` count committed
 plans since startup (including unwatched rules plans).
-`sodor_director_latency_ms` is the latest plan’s request time; sample
-the decision log for percentiles. Daily `sodor_director_spend_usd`,
+`sodor_narrator_latency_ms` is the latest plan’s request time; sample
+the decision log for percentiles. `sodor_director_*` aliases are retained.
+Daily `sodor_narrator_spend_usd`,
 `sodor_commentary_spend_usd` and `sodor_tts_spend_usd` include reservations;
 legacy unclassified spend remains in the total. See [broadcast operations](BROADCAST.md).
 

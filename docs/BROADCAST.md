@@ -9,10 +9,10 @@ observes the server independently. A future browser renderer can implement
 
 ## Direction
 
-One server-side `BroadcastDesk` directs the world. In broadcast mode the
-Fat Controller’s `IDirectorBrain` selects `single`, `pip`, `split2` or
-`quad`, each ordered subject and shot, a short reason, and a booth cue
-(speaker or silence, angle and first line). `split2` maps to the existing
+One server-side `BroadcastDesk` serves the world. The Narrator (`INarrator`)
+sets the tone, selects `single`, `pip`, `split2` or `quad`, directs each
+ordered subject and shot, and supplies the angle, rationale and entire
+exchange or deliberate silence in one strict JSON call. `split2` maps to the existing
 v3 `split` layout. The model can stay with a race, switch to a quiet
 driver or compare two journeys even when a different engine ranks first.
 The desk logs the heuristic leader beside the result for comparison.
@@ -33,12 +33,13 @@ interrupt after 2.5 seconds (four-second request spacing). Reconsider after
 22 seconds while active or 28 when quiet. Production and playback hold the
 picture. No two layout changes within nine seconds. Prompt for a driver
 after 70 seconds off screen; at 85 seconds insert the longest overdue driver
-at the next safe cut. A repair drops the original booth cue.
+at the next safe cut. A repair drops the entire script.
 
 Strict structured output is checked against the current driver roster,
-unique panes, shot vocabulary, layout count and booth fields. One worker
-has a four-second deadline. A newer urgent highlight, over 12 simulated
-seconds of drift or a late result invalidates the request. Errors, missing
+unique panes, shot vocabulary, layout count and booth fields. Allow eight
+seconds for the script and five for parallel TTS, with a combined freshness
+limit of 12 wall or simulated seconds. A newer urgent highlight, changed
+lead job or destination, or a late result invalidates the script. Errors, missing
 key, no audience, paused world and budget exhaustion use the rule director.
 Unsubscribing the last viewer cancels work. The dashboard shows `ai`,
 `rules-repair` or `rules-fallback`, reason, cost and latency.
@@ -63,27 +64,52 @@ contains the exact acting directions, provenance and audition lines.
 | Thin Controller | ash / ballad | More pitch movement and stronger level; dry, affectionate narrow-gauge colour. TV guest, not asserted identical to the books' controller |
 | Narrator | marin / sage | Clearer level and quicker phrasing (4.06 vs 5.90 s); neutral scene-setting, hopes and connections |
 
-Direction reuses the studio’s configured `gpt-6-sol` with reasoning off:
-there is no separate cheaper configured text model, and strict JSON lets
-one request (240 completion tokens maximum) cover both the picture and
-the next sentence. The booth’s pacing still decides when to deliver it.
-For additional turns a worker writes for visible subjects, duties, events
-and the previous six lines using the same model (80 tokens maximum). A single
-server-generated `gpt-4o-mini-tts` MP3 is shared regardless of audience.
+The [style guide](../data/broadcast/booth.json) is part of the prompt.
+The Narrator casts 2–6 alternating lines featuring both controllers, or
+an empty array. For context the desk supplies the ten most recent aired
+exchanges and rolling simulated-hour event counts (including race starts,
+**not** inferred wins, schemes, buffer taps and refuels). Repeated three-word
+openers or five-word phrases mute the exchange without losing a good shot.
+Frequently reused words outside the current cast/jobs are flagged for
+retirement. The guide prohibits load counts. A second check holds back
+spoken digits without matching subject, event and tally, and common
+spelled-out counts above two. This is a guardrail, not a semantic proof.
+
+`SODOR_NARRATOR_MODEL` selects one of the following metered models. Results
+below are small live auditions on 23 December 2026, three decisions each,
+not a controlled benchmark: the guide was tightened after the first two.
+
+| Model | Median text latency | Mean script + plan | Producer notes |
+|---|---:|---:|---|
+| `gpt-6-luna` | 2.56 s | $0.000235 | Kept reading out job status and quizzing its partner |
+| `gpt-5.4-mini` | 2.49 s | $0.002054 | Invented crates and treated four sites as one yard |
+| `gpt-6-sol` | 2.44 s | $0.004756 | Good speed but repeated the same approach and hat joke |
+| `gpt-6.2-sol` (default) | 4.23 s | $0.005129 | Strongest connected replies and scene changes; the pipeline hides much of the wait |
+
+Use low reasoning for 6.2 Sol (it rejects `none`), none for the rest;
+650 completion tokens maximum. Other model names fail closed rather than
+guessing prices. The account's instruction-capable speech model remains
+`gpt-4o-mini-tts`. Six cached auditions gave median voiced pitches around
+89/125/199 Hz for onyx/ash/marin, more separation than cedar/ash or
+ballad/marin. Each line adds mood and individual delivery notes to the
+voice instructions. A single MP3 per line is shared regardless of audience.
 Audio over 18 characters/s at nominal 128 kbps gets one retry. A SHA-256
 identifier covers model, voice, text, instructions and format. The in-memory
 cache is bounded to 16 MiB and ten minutes; restart clears it. No speech
 requests are made by Godot. Standalone uses the core fallback policy with
 `LocalConversation` captions. Missing keys or failed calls fall back likewise.
 
-Only subscribers activate the booth. Energy starts at 0.75, gains event
-heat divided by 12 up to 1 and loses 1/30 per second. Below 0.08 the booth
-rests. As energy fades, the target falls from 20 to 10 words and the gap
-grows from one to ten seconds beyond clip duration and a 0.6-second guard.
-Every third voice leaves a 13-second rest. Major events can break that rest
-but never cut across another voice. Late joiners receive the current shot
-and start with the next line. Viewers queue and time captions locally, so
-network latency can offset playback slightly.
+Only subscribers activate production. Up to five seconds before the next
+safe cut, the desk can prepare the next scene behind the outgoing picture.
+There is a three-second minimum breath after an exchange. Godot fetches
+the next line while playing the current one. It measures 10 ms windows
+at −50 dBFS, trims only leading and trailing room tone with 40/50 ms of
+protection, holds the speaker-coloured caption to the trimmed clip end,
+then waits the requested 150–400 ms (40–100 ms for a cut-in). The server
+still holds the picture for the untrimmed duration, so a quiet tail
+becomes breathing room between exchanges rather than between speakers.
+Late joiners receive the current shot and start with the next exchange.
+Pausing cancels production, stops playback and clears queued lines.
 
 ## Costs and credentials
 
@@ -93,25 +119,29 @@ in logs. Only point `OPENAI_URL` at a trusted OpenAI-compatible API root.
 Set `SODOR_TZ` for local midnight (default America/New_York). The named
 volume stores a daily JSON entry, atomically replaced before requests and
 reconciled after responses. The $3 limit covers direction (including the
-bundled line), additional commentary and speech. Older ledger totals are
+whole script) and speech. Older commentary ledger totals are
 preserved without inventing a historical category breakdown. The writing
 estimate uses UTF-8 byte count plus overhead as a token ceiling; reconciliation
-uses reported tokens at $2/$10 per million input/output (standard-rate
+uses reported tokens at $2/$10 per million input/output for both Sol models,
+$0.10/$0.50 for Luna or $0.75/$4.50 for 5.4 mini (standard-rate
 estimate; verify [pricing](https://developers.openai.com/api/docs/pricing)
 when changing models). Speech is estimated at 14 characters/s with headroom,
 then charged at about $0.015/min using returned byte duration. This is an
 application estimate, not an invoice guarantee. Failed or interrupted calls
 retain the reservation. At $1.50 and $2.40 normal director requests slow
 to 20 and 45 seconds apart; rules can cover stale shots. The last $0.30
-is protected for writing and voice. When the remaining budget cannot fund
+is protected from new direction calls. When the remaining budget cannot fund
 a booth reservation, cameras run on rules and local captions replace voice
 until midnight. The dashboard alone does not activate production.
 
-For planning, 1,000 input and 120 output tokens cost about $0.0032 per
-direction, or **$0.58/hour** at 180 decisions/hour. At 120 four-second
-voice clips and 30 additional $0.0015 writing calls per hour, the full
-show is about **$0.74/hour** before pacing. Activity, interruptions and
-clip length vary; use the ledger deltas rather than multiplying by viewers.
+The previous planning estimate was $0.74/hour; its recorded five-minute
+window actually cost $0.09306, **$1.12/hour**. In the new 394-second review
+window, 28 finished requests cost $0.161808 and 56 voiced lines $0.065388:
+**$2.08/hour** at that busy opening pace. The raw ledger delta including
+an in-flight reservation was $0.253768 ($2.32/hour). This buys more dialogue,
+not more hours. Pacing slows as the budget fills. Use settled deltas, not
+viewer count; activity, script length, history and interruptions change the
+rate. Luna is the lower-cost option if airtime matters more than wit.
 
 `scripts\audition.ps1` is an explicit **paid** six-clip operation. Run with
 the regular studio idle (one ledger writer). It uses the same volume and a
@@ -138,4 +168,6 @@ it, use `--wait-ai-layout split2` (or `single`, `pip`, `quad`) instead of
 `--layout`. This waits for 45 frames on the requested AI layout; set
 Godot’s `--quit-after` before `--` to bound the wait if it never occurs.
 `--record <absolute-path.wav>` records about
-20 seconds from Master then exits. Headless uses the silent playback path.
+20 seconds from Master then exits. For a longer take without exiting,
+run `.\scripts\start-viewer.ps1 -NoBuild -Look classic -Record "$pwd\.tools\booth.wav" -RecordSeconds 90`
+with an existing `.tools` folder. Headless uses the silent playback path.
