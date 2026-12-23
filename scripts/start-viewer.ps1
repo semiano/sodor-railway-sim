@@ -29,6 +29,7 @@ param(
     [switch]$Rebuild,
     [switch]$NoBuild,
     [switch]$Fullscreen,
+    [string]$TestPauseCapture,
     [int]$HealthTimeoutSeconds = 120
 )
 
@@ -126,8 +127,12 @@ if ($Mode -eq 'Remote') {
 else {
     Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
 }
+if ($TestPauseCapture) {
+    if ($Mode -eq 'Standalone') { $godotArgs += '--' }
+    $godotArgs += @('--test-pause', "`"$TestPauseCapture`"")
+}
 
 Step "Launching the 3D viewer ($Mode)"
 $process = Start-Process -FilePath $GodotPath -ArgumentList $godotArgs -WorkingDirectory $repo -PassThru
-Write-Host "    Viewer PID $($process.Id). Keys: F1 free/help, F2 broadcast, F3 look, Tab vehicle, J duty, H details, Esc settings, F11 fullscreen."
+Write-Host "    Viewer PID $($process.Id). Keys: P pause/resume, F1 free/help, F2 broadcast, F3 look, Tab vehicle, J duty, H details, Esc settings, F11 fullscreen."
 if ($Mode -eq 'Remote') { Write-Host '    Stop the server later with: docker compose down' }

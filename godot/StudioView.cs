@@ -101,13 +101,18 @@ partial class Graphics : Control
         if (Layout=="pip") DrawRect(boxes[1].Grow(2),Brass,false,4);
         if (Layout is "split" or "quad") Box(798,0,4,900,Ink);
         if (Layout=="quad") Box(0,448,1600,4,Ink);
-        for (int i=1;i<Subjects.Length;i++) Nameplate(Subjects[i],boxes[i].Position.X+18,boxes[i].Position.Y+(Layout=="split" || Layout=="quad" && i==1 ? 99 : 18));
-        if (Plate is Vector2 p && Layout is "single" or "pip") Nameplate(v,Math.Clamp(p.X-52,25,Layout=="pip" ? 922 : 1440),Math.Clamp(p.Y-48,106,650));
+        for (int i=1;i<Subjects.Length;i++)
+        {
+            bool upperRight = i==1 && Layout is "split" or "quad";
+            Nameplate(Subjects[i],boxes[i].Position.X+(s.Paused && upperRight ? 145 : 18),
+                boxes[i].Position.Y+(upperRight ? 99 : 18));
+        }
+        if (Plate is Vector2 p && Layout is "single" or "pip") Nameplate(v,Math.Clamp(p.X-52,25,Layout=="pip" ? 922 : 1440),Math.Clamp(p.Y-48,s.Paused ? 162 : 106,650));
         else Nameplate(v,27,Layout=="quad" ? 99 : 103);
         Box(26,24,1548,54,Ink);
         Box(26,76,1548,2,Brass);
-        DrawCircle(new(49,51),6,new Color("ff705f"));
-        Text(Status,65,58,17,Ivory,134);
+        DrawCircle(new(49,51),6,s.Paused ? Brass : new Color("ff705f"));
+        Text(s.Paused && Status=="LIVE" ? "REMOTE" : Status,65,58,17,Ivory,134);
         float step=1170f/Subjects.Length;
         for (int i=0;i<Subjects.Length;i++)
         {
@@ -125,9 +130,15 @@ partial class Graphics : Control
         }
         Text(TimeSpan.FromSeconds(28800+s.SimTime).ToString(@"hh\:mm\:ss"),1442,59,22,Ivory);
         Box(0,852,1600,48,Ink);
-        Text("DISPATCH",30,883,17,Brass);
+        if (s.Paused)
+        {
+            Box(679,96,242,55,Ink);
+            DrawRect(new Rect2(679,96,242,55),Brass,false,2);
+            Box(710,113,6,21,Brass); Box(722,113,6,21,Brass);
+            Text("PAUSED",748,133,26,Brass,-1,true);
+        }
         string ticker=string.Join("     /     ",s.Events.Reverse().Where(e=>e.Kind is not ("thought" or "conversation")).Take(3).Select(e=>e.Text));
-        Text(ticker,143,883,17,Ivory,915);
+        Text(ticker,184,883,17,Ivory,874);
         Box(1096,873,449,3,Mint);
         foreach (var x in new[]{1096,1179,1250,1352,1454,1545}) DrawCircle(new(x,874),4,Ivory);
         var markers = new List<Vector2>();
@@ -184,7 +195,7 @@ partial class Graphics : Control
         {
             Box(490,220,620,449,Ink);
             Text("Camera guide",534,285,36,Brass,-1,true);
-            DrawMultilineString(face,new(534,339),"F1   Free camera & help     /     ?   Help\nF2   Rejoin broadcast         F3   Change look\nTab   Follow vehicle           J   Follow job\nWASD   Fly     Q / E   Height     RMB   Look\nShift / Ctrl   Pace      Wheel   Speed\nH   Instruments      F11   Fullscreen\nEsc   Settings      + / −   Standalone rate",HorizontalAlignment.Left,560,22,-1,Ivory);
+            DrawMultilineString(face,new(534,339),"F1   Free camera & help     /     ?   Help\nF2   Rejoin broadcast         F3   Change look\nTab   Follow vehicle           J   Follow job\nWASD   Fly     Q / E   Height     RMB   Look\nShift / Ctrl   Pace      Wheel   Speed\nH   Instruments      F11   Fullscreen\nEsc   Settings      + / −   Standalone rate\nP   Pause / resume the entire railway",HorizontalAlignment.Left,560,22,-1,Ivory);
         }
     }
 }

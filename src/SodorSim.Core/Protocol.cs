@@ -25,6 +25,8 @@ public record Snapshot(double SimTime, double TimeScale, int Direction, double W
     string Mood, string Thought, string LastMessage, string[] Occupied, string[] Granted, VehicleState[] Vehicles,
     Job[] Jobs, DepotState[] Industries, GateState[] Crossings, RailEvent[] Events, int CrossingConflicts)
 {
+    public bool Paused => TimeScale == 0;
+
     public static Snapshot Capture(Simulation sim, double scale)
     {
         var agent = sim.Agent;

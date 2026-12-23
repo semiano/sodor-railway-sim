@@ -1,10 +1,56 @@
 using System.Net.WebSockets;
+using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using SodorSim.Core;
 
 public class RuntimeTests
 {
+    [Theory]
+    [InlineData("127.0.0.1", "", "", 204)]
+    [InlineData("::ffff:127.0.0.1", "", "", 204)]
+    [InlineData("192.0.2.10", "", "", 403)]
+    [InlineData("127.0.0.1", "configured", "", 401)]
+    [InlineData("127.0.0.1", "configured", "wrong", 401)]
+    [InlineData("127.0.0.1", "configured", "configured", 204)]
+    public async Task PauseRequiresLoopbackOrConfiguredCredential(string peer, string configured, string supplied, int status)
+    {
+        await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("SODOR_ADMIN_TOKEN", configured));
+        using var client = new HttpClient(app.Server.CreateHandler(context =>
+            context.Connection.RemoteIpAddress = IPAddress.Parse(peer)));
+        if (supplied != "") client.DefaultRequestHeaders.Authorization = new("Bearer", supplied);
+        using var response = await client.PostAsJsonAsync("http://localhost/api/pause", new { paused = true });
+        Assert.Equal(status, (int)response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PauseFreezesAllStockAndDiscardsWallTime()
+    {
+        await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("SODOR_ADMIN_TOKEN", "configured"));
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "configured");
+        async Task Set(bool paused) => (await client.PostAsJsonAsync("/api/pause", new { paused })).EnsureSuccessStatusCode();
+        async Task<Envelope<Snapshot>> State() => (await client.GetFromJsonAsync<Envelope<Snapshot>>("/api/state"))!;
+        await Task.Delay(300);
+        await Set(true);
+        var frozen = await State();
+        Assert.True(frozen.Data.Paused);
+        Assert.True(frozen.Tick > 0);
+        await Task.Delay(1100);
+        var still = await State();
+        Assert.Equal(frozen.Tick, still.Tick);
+        Assert.Equal(frozen.Data.Vehicles, still.Data.Vehicles);
+        await Set(false);
+        await Task.Delay(300);
+        var resumed = await State();
+        Assert.False(resumed.Data.Paused);
+        Assert.InRange(resumed.Data.SimTime - frozen.Data.SimTime, .05, .85);
+    }
+
     [Fact]
     public void SnapshotUsesPortableVersionedFields()
     {

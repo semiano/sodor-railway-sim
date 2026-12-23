@@ -49,8 +49,8 @@ Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
 
 The command-line URL wins over the environment. Without either, the viewer
 uses its own core. When configured, a failed connection **never** silently
-starts a second simulation. The HUD shows the source. Remote time controls
-are ignored; local camera overrides, idle screensaver and art remain independent.
+starts a second simulation. The HUD shows the source. Remote speed keys
+are ignored; P controls the shared pause. Local camera overrides and art remain independent.
 The remote client uses a bounded 16-sample window, holds the last pose
 during disconnection and retries from 0.5 to 15 seconds. Restart the viewer
 if the server's static map changes. To capture the connected scene, add
@@ -68,7 +68,8 @@ file, print its contents or share expanded Compose output.
 | `SODOR_TIME_SCALE` | `1` | Simulated seconds per wall second; greater than 0 and at most 64 |
 | `SODOR_SNAPSHOT_HZ` | `10` | Full frames per wall second, integer 1–20 |
 | `SODOR_MAX_CLIENTS` | `16` | Concurrent sockets, integer 1–1024; excess upgrades receive 503 |
-| `SODOR_ADMIN_TOKEN` | unset | Omit to leave the admin route unregistered |
+| `SODOR_ADMIN_TOKEN` | unset | Protects pause and enables the separate admin route |
+| `SODOR_LOOPBACK_BRIDGE` | false (true in local Compose) | Trust the Docker gateway for host loopback publishing only |
 | `RAIL_CHAT_ENABLED` | off | Only `1` enables optional remote engine replies |
 | `RAIL_CHAT_URL`, `RAIL_CHAT_MODEL`, `RAIL_CHAT_KEY` | unset | Full HTTPS or loopback completions URL, model and optional key; see [chat data](ARCHITECTURE.md#operations) |
 | `SODOR_SERVER` | unset | Desktop process only, not the authoritative server |
@@ -76,6 +77,32 @@ file, print its contents or share expanded Compose output.
 | `OPENAI_URL` | `https://api.openai.com/v1` | Trusted API base including the version; HTTPS or loopback |
 | `SODOR_TZ` | `America/New_York` | Host's local IANA time zone for Compose day boundaries |
 | `SODOR_LEDGER` | `/ledger` in Compose | Writable ledger folder; defaults to the executable’s `ledger` folder outside Docker |
+
+### Pause access
+
+`POST /api/pause` with `Content-Type: application/json` and `{"paused":true}`
+or `{"paused":false}` sets the shared state (204). The Godot overlay, Esc
+menu, P key and dashboard use this endpoint. Without an admin token only
+loopback peers with a loopback Host and absent or same-origin Origin are
+accepted (otherwise 403). Local Compose also accepts the bridge gateway
+because Docker Desktop translates the loopback peer. **Disable
+`SODOR_LOOPBACK_BRIDGE` and set an admin token before changing the port
+binding or proxying**; never rely on gateway identity for public access.
+
+When configured, `SODOR_ADMIN_TOKEN` always requires a Bearer credential
+(401 otherwise). Set the same value privately in the local viewer's process
+environment; the launcher inherits it, not the server's `.env`. The local
+dashboard prompts on 401 and does not store it. Neither UI sends local
+credentials to non-loopback hosts. Pause is in memory, not tied to a viewer:
+a server restart starts running at 08:00. Canceled in-flight studio requests
+retain their prior conservative reservations; there are no new charges
+during pause.
+
+Debug builds accept `--test-pause <png-path>` as a Godot user argument
+(`scripts\start-viewer.ps1 -NoBuild -TestPauseCapture <absolute-png-path>`).
+On a running railway this synthesizes P, checks the frozen clock and silent
+booth, captures a desktop frame and resumes with P before exiting. It holds
+for 45 seconds remotely (affects everyone) or 1.2 seconds standalone.
 
 With the admin token set, `POST /api/admin` accepts `Authorization: Bearer`
 followed by a space and the token, `Content-Type: application/json`, and
@@ -136,7 +163,9 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
   jobs. `route.industries` lists site type and production; `route.crossings`
   links a road node to a rail path at its X coordinate. `road:true` edges
   are highway rather than rail. Version 1 and 2 viewers must be upgraded.
-* `snapshot`: match vehicles by ID, not array order. `edge` is a block ID;
+* `snapshot`: additive v3 boolean `paused` is true when `timeScale` is zero.
+  The same tick continues to arrive while paused. Flush interpolation and
+  voice queues at the boundary. Match vehicles by ID, not array order. `edge` is a block ID;
   `offset` is metres from its origin. Positions are double-precision X along
   the branch, Y up, Z lateral. `heading` is radians from +X toward +Z,
   `grade` is rise per track metre, `speed` is nonnegative m/s. `direction`

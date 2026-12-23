@@ -10,6 +10,13 @@ and [broadcast](BROADCAST.md) for the shared director and voice path.
 Time zero is 08:00. The core uses metres, seconds, kilograms, pascals and
 radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 
+Pause and ticks share the world writer lock. Pause stops the active-time
+stopwatch (including shot timing), cancels production and publishes the
+frozen frame before acknowledging. Heartbeat and fan-out continue on wall
+time; fractional step debt survives but paused wall time never accrues.
+No director polling or production happens while stopped. Resume restarts
+the same clock and simulation. The state is not persisted.
+
 ## One director per world
 
 `WorldService.Capture` polls one `BroadcastDesk`, not one per client.
@@ -103,6 +110,9 @@ Diesel and bus traction use power and acceleration caps, not a steam plant.
 views. `EmbeddedWorldSource` advances the core and captures `Snapshot`;
 `RemoteWorldSource` reads the static map and snapshots, interpolating
 double-precision poses and wheel travel 150 ms behind receipt time.
+Embedded pause skips `Advance` and local direction. Remote pause drops
+interpolation history. Both stop voice playback, clear captions and pause
+music, effects and plumes, without pausing the scene tree or free camera.
 Camera range over 2 km rebases the render origin. `Scenery` prepares
 plain mesh data for the union of 3×3 neighbourhoods of 1 km tiles, up to three workers,
 one attachment per frame. Tile-local floats are translated relative to the

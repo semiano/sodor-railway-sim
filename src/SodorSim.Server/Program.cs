@@ -1,4 +1,6 @@
 using SodorSim.Server;
+using System.Net;
+using System.Net.NetworkInformation;
 
 if (args is ["--healthcheck"])
 {
@@ -31,7 +33,31 @@ app.MapGet("/api/audio/{id}.mp3", (string id, Clips clips) =>
     clips.Get(id) is byte[] audio ? Results.File(audio, "audio/mpeg") : Results.NotFound());
 app.MapGet("/ws", (HttpContext context, WorldService world) => world.Connect(context));
 
-var token = Environment.GetEnvironmentVariable("SODOR_ADMIN_TOKEN");
+var token = app.Configuration["SODOR_ADMIN_TOKEN"];
+// Docker Desktop translates the host's loopback connection to the bridge gateway.
+var bridges = app.Configuration.GetValue<bool>("SODOR_LOOPBACK_BRIDGE")
+    ? NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().GatewayAddresses)
+        .Select(g => g.Address).ToHashSet() : [];
+app.MapPost("/api/pause", (HttpContext context, WorldService world, PauseRequest request) =>
+{
+    var http = context.Request;
+    if (!string.IsNullOrWhiteSpace(token))
+    {
+        if (http.Headers.Authorization != $"Bearer {token}") return Results.Unauthorized();
+    }
+    else
+    {
+        var peer = context.Connection.RemoteIpAddress;
+        if (peer?.IsIPv4MappedToIPv6 == true) peer = peer.MapToIPv4();
+        if (peer == null || !(IPAddress.IsLoopback(peer) || bridges.Contains(peer)) ||
+            !Uri.TryCreate($"{http.Scheme}://{http.Host}", UriKind.Absolute, out var host) || !host.IsLoopback ||
+            (http.Headers.ContainsKey("Origin") && http.Headers.Origin != host.GetLeftPart(UriPartial.Authority)))
+            return Results.StatusCode(403);
+    }
+    if (request.Paused == null) return Results.BadRequest();
+    world.Configure(new(null, request.Paused));
+    return Results.NoContent();
+});
 if (!string.IsNullOrWhiteSpace(token))
 {
     app.MapPost("/api/admin", (HttpContext context, WorldService world, Settings settings) =>

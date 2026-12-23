@@ -3,6 +3,32 @@ const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
 const clock = seconds => new Date((28800 + seconds) * 1000).toISOString().slice(11, 19);
 let world, state, previous, received, period, tickRate = 20, backoff = 500;
+let busy = false;
+async function pause(paused, token) {
+  busy = $("pause").disabled = true;
+  try {
+    const headers = {"Content-Type":"application/json"};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const result = await fetch("/api/pause", {
+      method:"POST", headers, redirect:"error", body:JSON.stringify({paused})
+    });
+    if (result.status === 401 && !token && ["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
+      const dialog = $("auth");
+      dialog.returnValue = "";
+      dialog.showModal();
+      dialog.onclose = () => {
+        const value = $("credential").value;
+        $("credential").value = "";
+        if (dialog.returnValue === "apply") pause(paused, value);
+      };
+    } else if (!result.ok) throw new Error();
+  } catch {
+    alert("Pause control unavailable. Check server access.");
+  } finally {
+    busy = false;
+  }
+}
+$("pause").onclick = () => pause(!state.paused);
 
 function log(seconds, text) {
   const item = document.createElement("li"), time = document.createElement("time");
@@ -27,8 +53,10 @@ function update(frame) {
   period = Math.max(1, Math.min(1000, now - received || 100));
   received = now;
   state = frame.data;
-  $("status").textContent = "Connected";
-  $("status").className = "live";
+  $("status").textContent = state.paused ? "PAUSED" : "Connected";
+  $("status").className = state.paused ? "" : "live";
+  $("pause").textContent = state.paused ? "Resume" : "Pause";
+  $("pause").disabled = busy;
   $("clock").textContent = clock(state.simTime);
   $("tick").textContent = `${state.timeScale}×   /   TICK ${frame.tick.toLocaleString()}`;
   const engines = state.vehicles.filter(v => v.id === v.consist);
@@ -108,6 +136,7 @@ function draw(now) {
 function connect() {
   const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   socket.onclose = () => {
+    $("pause").disabled = true;
     $("status").className = "";
     $("status").textContent = "Reconnecting";
     setTimeout(connect, backoff);

@@ -101,9 +101,15 @@ For a desktop capture on frame 150, run
 | F3 | Switch Classic / Plain (saved locally; Classic on first launch) |
 | Tab / Shift+Tab | Pin next / previous engine or bus |
 | J | Cycle assigned jobs, including previews of upcoming locations |
+| P / Pause button | Pause or resume the entire railway, including AI and audio |
 | + / − | Standalone only: double / halve time, 0.25× through 64× |
 | H / F11 | Toggle instruments / fullscreen |
-| Esc | Mixer, mute, look, captions, speech, camera and layout |
+| Esc | Pause, mixer, mute, look, captions, speech, camera and layout |
+
+Pause affects **everyone** on a connected server, or just your embedded
+world in standalone mode. Use F1 and fly around while the clock is stopped.
+The dashboard can resume the railway even after the viewer closes. Restarting
+starts running. For protected servers see [pause access](docs/RUNTIME.md#pause-access).
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
 zero disables). Input restores the prior camera. No `.scr` is installed.

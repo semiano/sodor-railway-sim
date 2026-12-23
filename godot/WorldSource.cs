@@ -1,6 +1,8 @@
 using Godot;
 using SodorSim.Core;
 using System.Diagnostics;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Branchworks;
@@ -14,6 +16,7 @@ interface IWorldSource : IDisposable
     Broadcast? Plan { get; }
     Queue<Commentary> Lines { get; }
     Uri? AudioBase { get; }
+    Task<bool> SetPaused(bool paused);
     void Advance(double delta, double rate);
 }
 
@@ -31,8 +34,17 @@ sealed class EmbeddedWorldSource(Railway data) : IWorldSource
     public Broadcast? Plan => director.Plan;
     public Queue<Commentary> Lines { get; } = new();
     public Uri? AudioBase => null;
+    double scale = 1;
+    public Task<bool> SetPaused(bool paused)
+    {
+        Lines.Clear();
+        State = Snapshot.Capture(sim, paused ? 0 : scale);
+        return Task.FromResult(true);
+    }
     public void Advance(double delta, double rate)
     {
+        if (State?.Paused == true) return;
+        scale = rate;
         long before = sim.Ticks;
         sim.Advance(delta, rate);
         if (before != sim.Ticks || State == null) State = Snapshot.Capture(sim, rate);
@@ -66,6 +78,24 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
     public Uri? AudioBase { get; } = new UriBuilder(address) { Scheme = address.StartsWith("wss:") ? "https" : "http" }.Uri;
     bool subscribed;
     long sequence;
+    static readonly System.Net.Http.HttpClient control = new(new System.Net.Http.HttpClientHandler
+        { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(4) };
+
+    public async Task<bool> SetPaused(bool paused)
+    {
+        if (peer?.GetReadyState() != WebSocketPeer.State.Open || AudioBase == null) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(AudioBase, "/api/pause"))
+                { Content = JsonContent.Create(new { paused }) };
+            var token = System.Environment.GetEnvironmentVariable("SODOR_ADMIN_TOKEN");
+            if (AudioBase.IsLoopback && !string.IsNullOrWhiteSpace(token))
+                request.Headers.Authorization = new("Bearer", token);
+            using var response = await control.SendAsync(request);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception) { return false; }
+    }
 
     public void Advance(double delta, double rate)
     {
@@ -121,6 +151,11 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
                 }
                 if (packet.Type != "snapshot" || Data == null) continue;
                 var state = packet.Data.Deserialize<Snapshot>(Protocol.Json)!;
+                if (state.Paused || samples.Count > 0 && samples[^1].State.Paused)
+                {
+                    samples.Clear();
+                    Lines.Clear();
+                }
                 samples.Add((now, state));
                 if (samples.Count > 16) samples.RemoveAt(0);
                 backoff = .5;

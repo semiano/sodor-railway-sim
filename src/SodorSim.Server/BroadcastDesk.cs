@@ -19,6 +19,11 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
     public Direction? Cue { get; private set; }
     public bool AwaitingDirection => pending != null || opening;
     public Broadcast? Plan => director.Plan;
+    public void Suspend()
+    {
+        pending = null;
+        Cue = null;
+    }
 
     static bool Visible(VehicleState vehicle) => vehicle.Id == vehicle.Consist;
     static string Layout(string name) => name == "split" ? "split2" : name;
@@ -197,7 +202,7 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
         opening = highlight = urgent = false;
         requested = lastRequest = now;
         requestSim = frame.SimTime;
-        pending = Task.Run(() => Request(brain, scene, session.Value));
+        pending = Task.Run(() => Request(brain, scene, session.Value), session.Value);
         return Plan!;
     }
 }

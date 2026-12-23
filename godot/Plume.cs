@@ -40,9 +40,9 @@ sealed class Plume(Node3D parent, Vector3 chimney)
         phase = idle = 0;
     }
 
-    public void Update(Node3D root, Point origin, float exhaust, double angle)
+    public void Update(Node3D root, Point origin, float exhaust, double angle, bool paused)
     {
-        float dt = (float)parent.GetProcessDeltaTime();
+        float dt = paused ? 0 : (float)parent.GetProcessDeltaTime();
         phase += angle;
         idle += dt;
         if (exhaust > .001f && (phase >= Math.PI/2 || idle > .42))

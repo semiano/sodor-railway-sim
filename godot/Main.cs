@@ -11,6 +11,11 @@ public partial class Main : Node3D
 	readonly CanvasLayer hud = new() { Layer = 2 };
 	readonly Graphics graphics = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
 	readonly Control menu = new() { Visible=false };
+	readonly Button pauseButton = new() { Position=new(19,857), Size=new(145,38) };
+	readonly Button pauseSettings = new() { CustomMinimumSize=new(494,41) };
+	readonly Label notice = new() { Position=new(500,830), Size=new(600,32), HorizontalAlignment=HorizontalAlignment.Center };
+	Task<bool>? pauseRequest;
+	double noticeTime;
 	readonly ColorRect fade = new() { Color=new Color("142c2e"), Size=new(1600,900), MouseFilter=Control.MouseFilterEnum.Ignore, Visible=false };
 	StudioView[] feeds = [];
 	Soundstage audio = null!;
@@ -44,6 +49,12 @@ public partial class Main : Node3D
 	bool automatic = true, saver, previousMode;
 	int previousDuty, previousTarget;
 	string? screenshot;
+#if DEBUG
+	string? pauseCapture;
+	ulong frozenAt;
+	double frozenTime;
+	bool testedPause, testedResume;
+#endif
 	string? portrait;
 	int frames, captionFrames;
 	static readonly string[] Shots = Director.Shots;
@@ -99,6 +110,9 @@ public partial class Main : Node3D
 		hud.AddChild(menu);
 		string? Option(string flag) => Array.IndexOf(args,flag) is int n && n>=0 && n+1<args.Length ? args[n+1] : null;
 		layoutLock=Option("--layout");
+#if DEBUG
+		pauseCapture=Option("--test-pause");
+#endif
 		waitForAiLayout=Option("--wait-ai-layout") switch { "split2" => "split", var name => name };
 		recording=Option("--record");
 		menu.Visible=args.Contains("--settings");
@@ -144,6 +158,21 @@ public partial class Main : Node3D
 			return l;
 		}
 		box.AddChild(Label("Broadcast settings",32));
+		hud.AddChild(pauseButton);
+		hud.MoveChild(pauseButton,menu.GetIndex());
+		hud.AddChild(notice);
+		notice.AddThemeColorOverride("font_color",new("ffe2a8"));
+		notice.AddThemeStyleboxOverride("normal",new StyleBoxFlat { BgColor=new("102f31") });
+		notice.Visible=false;
+		box.AddChild(pauseSettings);
+		foreach (var button in new[]{pauseButton,pauseSettings})
+		{
+			button.FocusMode=Control.FocusModeEnum.None;
+			button.AddThemeFontSizeOverride("font_size",18);
+			button.AddThemeColorOverride("font_color",new("ffe2a8"));
+			button.AddThemeStyleboxOverride("normal",new StyleBoxFlat { BgColor=new("24494a") });
+			button.Pressed+=TogglePause;
+		}
 		for(int i=0;i<Soundstage.Buses.Length;i++)
 		{
 			int bus=i;
@@ -176,6 +205,28 @@ public partial class Main : Node3D
 		Toggle("Layout",()=>layoutLock??"Director",()=>layoutLock=layoutLock switch {null=>"single","single"=>"pip","pip"=>"split","split"=>"quad",_=>null});
 		box.AddChild(Label("Esc   /   Back to the railway",17));
 	}
+	void TogglePause()
+	{
+		if (pauseRequest==null && source.State is Snapshot state)
+			pauseRequest=source.SetPaused(!state.Paused);
+	}
+	void UpdatePause(double delta)
+	{
+		if (pauseRequest is { IsCompleted:true })
+		{
+			if (!pauseRequest.IsCompletedSuccessfully || !pauseRequest.Result)
+			{
+				notice.Text="Pause control unavailable — check server access";
+				noticeTime=4;
+			}
+			pauseRequest=null;
+		}
+		notice.Visible=(noticeTime-=delta)>0;
+		pauseButton.Disabled=pauseSettings.Disabled=pauseRequest!=null;
+		string action=sim.Paused?"Resume":"Pause";
+		pauseButton.Text=$"{action}   [P]";
+		pauseSettings.Text=$"{action} railway   /   P";
+	}
 	void Fly()
 	{
 		if (automatic) { free=eye; freeAngles=camera.Rotation; }
@@ -198,6 +249,7 @@ public partial class Main : Node3D
 		if (targets.Length == 0) return;
 		if (e is not (InputEventKey or InputEventMouse or InputEventJoypadButton or InputEventScreenTouch)) return;
 		idle = 0;
+		if (e is InputEventKey { Pressed:true, Echo:false, Keycode:Key.P }) { TogglePause(); return; }
 		if (saver) { saver = false; automatic = previousMode; duty = previousDuty; targetIndex = previousTarget; shot = -1; lastPlan=-1; return; }
 		if (e is InputEventKey { Pressed: true, Echo: false } k)
 		{
@@ -335,15 +387,16 @@ public partial class Main : Node3D
 	public override void _Process(double delta)
 	{
 		if (source.State is not Snapshot state || source.Data is not Railway rail) return;
-		idle += delta;
+		if (!state.Paused) idle += delta;
 		if (!OnAir && !menu.Visible && !saver && timeout > 0 && idle >= timeout)
 		{
 			saver = true; previousMode = automatic; previousDuty = duty; previousTarget = targetIndex; automatic = true; shot = -1;
 		}
-		held += delta;
+		if (!state.Paused) held += delta;
 		bool sample = !automatic || !lens.Cadence || shot < 0 || (cadence += delta) >= .04;
 		if (sample) sim = state;
 		if (fleet.Count == 0) Initialize(rail);
+		UpdatePause(delta);
 		source.Watching=OnAir;
 		camera.SetCullMaskValue(2,hud.Visible && !OnAir);
 		var plan=OnAir || saver ? source.Plan : null;
@@ -393,7 +446,7 @@ public partial class Main : Node3D
 		audio.Update(sim,origin,eye,delta,source,commentary);
 		foreach (var v in sim.Vehicles)
 		{
-			fleet[v.Id].Update(v, origin, v.WheelTravel - travel.GetValueOrDefault(v.Id,v.WheelTravel));
+			fleet[v.Id].Update(v, origin, v.WheelTravel - travel.GetValueOrDefault(v.Id,v.WheelTravel),sim.Paused);
 			travel[v.Id] = v.WheelTravel;
 		}
 		if (!automatic && lens.Classic && (nextFocus -= delta) <= 0)
@@ -412,6 +465,9 @@ public partial class Main : Node3D
 		var marker=(Engine.Position-origin).Vec()+Vector3.Up*(float)(data.Roster[Engine.Id].Height+.6);
 		graphics.Plate=camera.IsPositionBehind(marker)?null:camera.UnprojectPosition(marker);
 		graphics.QueueRedraw();
+#if DEBUG
+		if (pauseCapture!=null) TestPause();
+#endif
 		captionFrames=graphics.Line==null ? 0 : captionFrames+1;
 		matchingFrames = plan?.Source=="ai" && plan.Layout==waitForAiLayout && layoutLock==null ? matchingFrames+1 : 0;
 		if (++frames >= 150 && screenshot != null && (waitForAiLayout==null || matchingFrames>=45)
@@ -422,6 +478,58 @@ public partial class Main : Node3D
 			GD.Print($"Screenshot: {image.SavePng(screenshot)}");
 			GetTree().Quit();
 		}
+#if DEBUG
+		// Exercise the real shortcut, not a separate test-only control path.
+		void TestPause()
+		{
+			void Press()
+			{
+				Input.ParseInputEvent(new InputEventKey { Keycode=Key.P, Pressed=true });
+				Input.ParseInputEvent(new InputEventKey { Keycode=Key.P, Pressed=false });
+			}
+			if (Time.GetTicksMsec()>90000 || notice.Visible)
+			{
+				GD.PushError("Pause test: timeout or refused control");
+				GetTree().Quit(1);
+				return;
+			}
+			if (!testedPause && frames>=150)
+			{
+				testedPause=true;
+				Press();
+			}
+			if (!testedPause) return;
+			if (!sim.Paused)
+			{
+				if (testedResume && sim.SimTime>frozenTime)
+				{
+					bool ok=sim.SimTime-frozenTime<1;
+					GD.Print($"Pause test: resumed at {sim.SimTime:F2}, no jump: {ok}");
+					GetTree().Quit(ok?0:1);
+				}
+				return;
+			}
+			if (frozenAt==0)
+			{
+				frozenTime=sim.SimTime;
+				frozenAt=Time.GetTicksMsec();
+				GD.Print($"Pause test: frozen at {frozenTime:F2}");
+			}
+			if (sim.SimTime!=frozenTime || audio.Speaking!=null || source.Lines.Count!=0)
+			{
+				GD.PushError("Pause test: clock or commentary active");
+				GetTree().Quit(1);
+				return;
+			}
+			if (!testedResume && Time.GetTicksMsec()-frozenAt>=(source is EmbeddedWorldSource ? 1200UL : 45000UL))
+			{
+				if (DisplayServer.GetName()!="headless")
+					GD.Print($"Pause capture: {GetViewport().GetTexture().GetImage().SavePng(pauseCapture!)}");
+				testedResume=true;
+				Press();
+			}
+		}
+#endif
 	}
 	public override void _ExitTree()
 	{

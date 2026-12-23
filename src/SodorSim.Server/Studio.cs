@@ -44,24 +44,25 @@ public sealed class Ledger(string directory, TimeProvider clock)
         cached = entry;
     }
     // A crash after reservation leaves a conservative charge, never a free retry.
-    public DateOnly? Reserve(decimal cost, Spend category = Spend.Commentary)
+    public DateOnly? Reserve(decimal cost, Spend category = Spend.Commentary, CancellationToken token = default)
     {
         lock (gate)
         {
             var e = Read();
-            if (e.Reached) return null;
+            if (e.Reached || token.IsCancellationRequested) return null;
             if (category == Spend.Director && e.Spent + cost > Limit - VoiceReserve) return null;
             if (e.Spent + cost > Limit) { Save(e with { Reached = true }); return null; }
             Save(e.Charge(category, cost));
             return e.Date;
         }
     }
-    public void Settle(DateOnly date, decimal reserved, decimal actual, Spend category = Spend.Commentary)
+    public void Settle(DateOnly date, decimal reserved, decimal actual, Spend category = Spend.Commentary,
+        CancellationToken token = default)
     {
         lock (gate)
         {
             var e = Read();
-            if (e.Date != date) return;
+            if (e.Date != date || token.IsCancellationRequested) return;
             var updated = e.Charge(category, actual - reserved);
             Save(updated with { Reached = e.Reached || updated.Spent >= Limit });
         }
@@ -119,7 +120,7 @@ public sealed partial class Studio(HttpClient http, Ledger ledger, Clips clips, 
             using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(body) };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             token.ThrowIfCancellationRequested();
-            if (ledger.Reserve(cost, category) is not DateOnly day) return null;
+            if (ledger.Reserve(cost, category, token) is not DateOnly day) return null;
             receipt?.Invoke(cost);
             using var response = await http.SendAsync(request, token);
             if (!response.IsSuccessStatusCode)
@@ -130,7 +131,7 @@ public sealed partial class Studio(HttpClient http, Ledger ledger, Clips clips, 
             var bytes = await response.Content.ReadAsByteArrayAsync(token);
             if (bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(key!)) >= 0) return null;
             var actual = charge(bytes);
-            ledger.Settle(day, cost, actual, category);
+            ledger.Settle(day, cost, actual, category, token);
             receipt?.Invoke(actual);
             return bytes;
         }

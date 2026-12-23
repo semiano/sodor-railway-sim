@@ -221,6 +221,34 @@ public sealed class DirectorTests : IDisposable
     }
 
     [Fact]
+    public async Task PausedAudienceDoesNotStartDirectionOrVoiceWork()
+    {
+        var brain = new Brain();
+        var speech = new Speech();
+        var ledger = Ledger;
+        var studio = new Studio(new(speech), ledger, new(TimeProvider.System), "test-credential", null);
+        await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton(ledger);
+                services.AddSingleton(studio);
+                services.AddSingleton<IDirectorBrain>(brain);
+            }));
+        var world = app.Services.GetRequiredService<WorldService>();
+        world.Configure(new(null, true));
+        var budget = ledger.Read();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var socket = await app.Server.CreateWebSocketClient().ConnectAsync(new("ws://localhost/ws"), timeout.Token);
+        await socket.SendAsync("broadcast"u8.ToArray(), WebSocketMessageType.Text, true, timeout.Token);
+        await Task.Delay(5500, timeout.Token);
+        Assert.Contains("sodor_broadcast_viewers 1", world.BroadcastMetrics);
+        Assert.Equal(0, brain.Calls);
+        Assert.Empty(speech.Requests);
+        Assert.Equal(budget, ledger.Read());
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token);
+    }
+
+    [Fact]
     public async Task ServerSendsBundledLineStraightToSelectedVoice()
     {
         var brain = new Brain();

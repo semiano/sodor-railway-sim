@@ -12,6 +12,14 @@
   <main>
     <section class="heading"><div><small>ISLAND OF SODOR &nbsp; / &nbsp; CONTROL ROOM</small>
       <h1>Ffarquhar branch</h1></div>
+      <button id="pause" disabled>Pause</button>
+      <dialog id="auth">
+        <form method="dialog">
+          <label>Admin token <input id="credential" type="password" autocomplete="off" required></label>
+          <button value="apply">Apply</button>
+          <button formnovalidate value="cancel">Cancel</button>
+        </form>
+      </dialog>
       <div class="clock"><small>SIMULATION TIME</small><strong id="clock">--:--:--</strong></div>
     </section>
     <section class="map">

@@ -89,6 +89,8 @@ sealed class Soundstage
     readonly bool silent = DisplayServer.GetName()=="headless";
     readonly Railway rail;
     readonly AudioStreamPlayer voice = new() { Bus = "Voice" };
+    readonly AudioStreamPlayer music = new() { Stream = Foley.Music(), Bus = "Music", VolumeDb = -7 };
+    bool paused;
     static readonly System.Net.Http.HttpClient client = new() { Timeout = TimeSpan.FromSeconds(5) };
     Task<byte[]?>? loading;
     Commentary? waiting;
@@ -122,8 +124,8 @@ sealed class Soundstage
         Mix();
         parent.AddChild(voice);
         voice.Bus = "Voice";
-        var music = new AudioStreamPlayer { Stream = Foley.Music(), Bus = "Music", VolumeDb = -7 };
         parent.AddChild(music);
+        music.Bus = "Music";
         if (!silent) music.Play();
         foreach (var d in rail.Schedule.Districts)
         {
@@ -162,7 +164,7 @@ sealed class Soundstage
     }
     void CommentaryAudio(double dt,IWorldSource source,bool enabled)
     {
-        if (!source.Watching)
+        if (!source.Watching || paused)
         {
             voice.Stop(); Speaking = waiting = null; loading = null; source.Lines.Clear();
         }
@@ -194,7 +196,13 @@ sealed class Soundstage
     }
     public void Update(Snapshot s,Point origin,Point eye,double dt,IWorldSource source,bool enabled)
     {
+        if (s.Paused != paused)
+        {
+            paused = music.StreamPaused = s.Paused;
+            foreach (var player in players.Values) player.StreamPaused = paused;
+        }
         CommentaryAudio(dt,source,enabled);
+        if (paused) return;
         foreach (var v in s.Vehicles.Where(v=>v.Id==v.Consist))
         {
             var pos = (v.Position-origin).Vec();

@@ -10,6 +10,8 @@ services:
     environment:
       TZ: ${SODOR_TZ:-America/New_York}
       SODOR_LEDGER: /ledger
+      # Only with the loopback-only port above. Disable behind a proxy or on public hosts.
+      SODOR_LOOPBACK_BRIDGE: "true"
       SODOR_TIME_SCALE: ${SODOR_TIME_SCALE:-1}
       SODOR_SNAPSHOT_HZ: ${SODOR_SNAPSHOT_HZ:-10}
       SODOR_MAX_CLIENTS: ${SODOR_MAX_CLIENTS:-16}

@@ -8,6 +8,7 @@ using SodorSim.Core;
 namespace SodorSim.Server;
 
 public record Settings(double? TimeScale, bool? Paused);
+public record PauseRequest(bool? Paused);
 public record Frame(long Tick, double SimTime, byte[] Bytes);
 
 public sealed class WorldService : BackgroundService
@@ -17,7 +18,9 @@ public sealed class WorldService : BackgroundService
     readonly SemaphoreSlim slots;
     readonly double interval;
     double rate;
-    volatile bool paused;
+    readonly object writer = new();
+    bool paused;
+    TimeSpan previous;
     long overruns, heartbeat;
     double stepMs;
     volatile Frame latest;
@@ -88,22 +91,43 @@ public sealed class WorldService : BackgroundService
     }
     public void Configure(Settings settings)
     {
-        if (settings.TimeScale.HasValue) Volatile.Write(ref rate, settings.TimeScale.Value);
-        if (settings.Paused.HasValue) paused = settings.Paused.Value;
+        lock (writer)
+        {
+            if (settings.TimeScale.HasValue) rate = settings.TimeScale.Value;
+            if (settings.Paused is not bool pause || paused == pause) return;
+            paused = pause;
+            if (paused)
+            {
+                clock.Stop();
+                StopProduction();
+                director.Suspend();
+            }
+            else clock.Start();
+            Publish(refresh: true);
+        }
     }
-    double Scale => paused ? 0 : Volatile.Read(ref rate);
+    void StopProduction()
+    {
+        session?.Cancel();
+        session?.Dispose();
+        session = null;
+        pending = null;
+        holdUntil = 0;
+    }
+    void Publish(bool refresh)
+    {
+        if (refresh) latest = Capture();
+        foreach (var box in clients.Values) box.Publish(latest.Bytes, true);
+    }
     Frame Capture()
     {
-        var state = Snapshot.Capture(sim, Scale);
+        var state = Snapshot.Capture(sim, paused ? 0 : rate);
+        if (paused) return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
         double now = clock.Elapsed.TotalSeconds;
-        bool watching = Viewers > 0 && !paused;
+        bool watching = Viewers > 0;
         if (!watching)
         {
-            session?.Cancel();
-            session?.Dispose();
-            session = null;
-            pending = null;
-            holdUntil = 0;
+            StopProduction();
             booth.Poll(now, false, []);
         }
         else session ??= new();
@@ -147,7 +171,7 @@ public sealed class WorldService : BackgroundService
                 var direction = director.ConsumeCue();
                 if (direction != null) cue = cue with { Speaker = direction.Speaker };
                 var recent = memory.ToArray();
-                pending = Task.Run(() => Produce(id, cue, visible, events, direction, recent, token));
+                pending = Task.Run(() => Produce(id, cue, visible, events, direction, recent, token), token);
             }
         }
         return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
@@ -185,14 +209,29 @@ public sealed class WorldService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(10));
-        long previous = Stopwatch.GetTimestamp();
+        long last = Stopwatch.GetTimestamp();
         double debt = 0, broadcast = 0;
+        previous = clock.Elapsed;
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            long now = Stopwatch.GetTimestamp();
-            double elapsed = Stopwatch.GetElapsedTime(previous, now).TotalSeconds;
+            lock (writer)
+            {
+                long now = Stopwatch.GetTimestamp();
+                if (!paused) Step();
+                Interlocked.Exchange(ref heartbeat, now);
+                broadcast += Stopwatch.GetElapsedTime(last, now).TotalSeconds;
+                last = now;
+                if (broadcast < interval) continue;
+                broadcast %= interval;
+                Publish(refresh: !paused);
+            }
+        }
+
+        void Step()
+        {
+            var now = clock.Elapsed;
+            debt += (now - previous).TotalSeconds * rate;
             previous = now;
-            debt += elapsed * Scale;
             const int cap = 32;
             if (debt > cap * Simulation.Dt)
             {
@@ -206,12 +245,6 @@ public sealed class WorldService : BackgroundService
                 Volatile.Write(ref stepMs, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 debt -= Simulation.Dt;
             }
-            Interlocked.Exchange(ref heartbeat, now);
-            broadcast += elapsed;
-            if (broadcast < interval) continue;
-            broadcast %= interval;
-            latest = Capture();
-            foreach (var box in clients.Values) box.Publish(latest.Bytes, true);
         }
     }
 
