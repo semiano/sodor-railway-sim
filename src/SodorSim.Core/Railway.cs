@@ -12,11 +12,17 @@ public record Location(string Id, double X, double Y, double Z, bool Station, st
 {
     public Point Position => new(X, Y, Z);
 }
-public record Link(string From, string To, double Limit, double[][]? Via, string Provenance, string Confidence);
+public record Link(string From, string To, double Limit, double[][]? Via, string Provenance, string Confidence, bool Road = false);
 public record Gauge(double Metres, string Provenance, string Confidence);
-public record Route(Location[] Nodes, Link[] Edges, Gauge Gauge, string Provenance, string Confidence);
+public record Industry(string Id, string Kind, int Capacity, int ProductionSeconds, string Provenance, string Confidence);
+public record Crossing(string Id, string Rail, string Road, string Provenance, string Confidence);
+public record Route(Location[] Nodes, Link[] Edges, Gauge Gauge, string Provenance, string Confidence,
+    Industry[] Industries, Crossing[] Crossings);
 public record Step(string Duty, string Path, string Target, int Due, int Dwell, string Action, string Provenance, string Confidence, bool Service = false);
-public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string, string[]> Paths, Step[] Steps, int CycleSeconds);
+public record District(string Engine, string Path, string[] Stops, string? Shed, string[] Wagons,
+    string[] Outbound, string[] Inbound, string Provenance, string Confidence);
+public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string, string[]> Paths, Step[] Steps,
+    int CycleSeconds, District[] Districts);
 public record Asset(string? Model, string? Texture, string Provenance);
 public record Manifest(Dictionary<string, Asset> Assets);
 
@@ -79,6 +85,7 @@ public readonly record struct Pose(Point Position, double Yaw, double Grade, dou
 
 public sealed class Edge
 {
+    public bool Road { get; }
     public string From { get; }
     public string To { get; }
     public string Block => From + ":" + To;
@@ -89,7 +96,7 @@ public sealed class Edge
     readonly double[] metres, angles;
     public Edge(Link link, Point start, Point end)
     {
-        From = link.From; To = link.To; Limit = link.Limit;
+        From = link.From; To = link.To; Limit = link.Limit; Road = link.Road;
         var controls = new List<Point> { start };
         foreach (var v in link.Via ?? [])
             controls.Add(new(v[0], start.Y + (end.Y - start.Y) * (v[0] - start.X) / (end.X - start.X), v[1]));

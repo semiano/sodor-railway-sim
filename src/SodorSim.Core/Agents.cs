@@ -10,10 +10,47 @@ public sealed class Dispatcher
     public IReadOnlyDictionary<string, string> Occupied => occupied;
     public int Conflicts { get; private set; }
     public bool Owns(string owner, string block) => locks.GetValueOrDefault(block) == owner;
+    public bool Granted(string block) => locks.ContainsKey(block);
+    readonly Dictionary<string, string> waiting = [];
+    public event Action<string>? Recovery;
+    public int CrossingConflicts { get; private set; }
+    readonly Dictionary<string,string> gates = [];
+    public string? GateOwner(string id) => gates.GetValueOrDefault(id);
+    public bool Approach(string id, string owner, double distance)
+    {
+        if (distance > 220) return true;
+        return gates.TryAdd(id, owner) || gates[id] == owner;
+    }
+    public void CheckGate(string id, string owner, double distance)
+    {
+        if (distance <= 45 && GateOwner(id) != owner)
+        {
+            CrossingConflicts++;
+            throw new InvalidOperationException($"Unprotected crossing: {id}");
+        }
+        if (distance > 55 && GateOwner(id) == owner) gates.Remove(id);
+    }
     public bool Request(string owner, IEnumerable<string> route)
     {
         var required = route.ToHashSet();
-        if (required.Any(b => locks.TryGetValue(b, out var other) && other != owner)) return false;
+        var blocked = required.FirstOrDefault(b => locks.TryGetValue(b, out var other) && other != owner);
+        if (blocked != null)
+        {
+            waiting[owner] = locks[blocked];
+            var cycle = new HashSet<string>();
+            string cursor = owner;
+            while (cycle.Add(cursor) && waiting.TryGetValue(cursor, out var next)) cursor = next;
+            if (cursor == owner)
+            {
+                // Only stopped requesters participate. Never take an occupied block.
+                foreach (var b in locks.Keys.Where(b => cycle.Contains(locks[b]) && !occupied.ContainsKey(b)).ToArray())
+                    locks.Remove(b);
+                foreach (var id in cycle) waiting.Remove(id);
+                Recovery?.Invoke($"Cancelled speculative routes; retry {owner} first");
+            }
+            return false;
+        }
+        waiting.Remove(owner);
         foreach (var b in locks.Keys.Where(b => locks[b] == owner && !required.Contains(b) && !occupied.ContainsKey(b)).ToArray())
             locks.Remove(b);
         foreach (var b in required) locks[b] = owner;
@@ -49,6 +86,11 @@ public sealed class LocalConversation : IConversationProvider
         {
             "quick questions" when situation.Contains("late") => $"{situation}. Is that clock racing us again?",
             "quick questions" => $"{situation}. Ready to beat the clock?",
+            "short puzzles" => $"{situation}. Did I count every parcel this time?",
+            "quiet wit" => $"{situation}. Easy does it on the tramway.",
+            "gentle examples" => $"{situation}. I'll help with the heavy ones.",
+            "pointed observations" => $"{situation}. My little shortcut might just work.",
+            "sporting challenges" => $"{situation}. Last one in waves first!",
             "gentle cautions" => $"{situation}. Give the little ones time to settle, dear.",
             "rearward reports" => $"{situation}. Everyone's snug at the back.",
             "brief" => $"{situation}. Aim: {profile.Goal}.",
@@ -102,6 +144,23 @@ public sealed class EngineAgent
     public string LastMessage { get; private set; } = "";
     public int Index { get; private set; }
     public double Release { get; private set; }
+    public int Bid(string kind) => (engine.Personality.Style, kind) switch
+    {
+        ("short puzzles", "Mail" or "Harbour goods") => 6,
+        ("quiet wit", "Stone") => 5,
+        ("pointed observations", "Shunt") => 7,
+        ("gentle examples", "Goods") => 5,
+        ("quick questions", "Passenger") => 8,
+        ("sporting challenges", "Bus") => 6,
+        _ => 1
+    };
+    string? recollection;
+    internal void Recall(string text)
+    {
+        Remember(Highlights, text);
+        Remember(Memory, text);
+        recollection = text;
+    }
     public EngineAgent(Stock engine, MessageBus bus, int seed, IConversationProvider? speech = null)
     {
         this.engine = engine;
@@ -121,7 +180,7 @@ public sealed class EngineAgent
     public void Arrive(Step step, double now)
     {
         string note = $"{step.Target}: {step.Action}";
-        if (step.Action == "stop" && now > step.Due + 10)
+        if (step.Action == "stop" && step.Due > 0 && now > step.Due + 10)
         {
             Mood = engine.Personality.Traits.Contains("fussy") ? "fussy" : "concerned";
             note += $" ({now - step.Due:F0}s late)";
@@ -129,7 +188,8 @@ public sealed class EngineAgent
         }
         if (step.Action != "stop") Remember(Highlights, note);
         Remember(Memory, $"{now:F1}s {engine.Name}: {note}");
-        _ = Speak(note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Interlocked.Increment(ref generation));
+        _ = Speak(recollection ?? note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Interlocked.Increment(ref generation));
+        recollection = null;
         Release = Math.Max(now, step.Due) + step.Dwell;
         Index++;
     }

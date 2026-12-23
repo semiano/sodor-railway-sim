@@ -69,10 +69,11 @@ public sealed class Consist(Stock engine, IEnumerable<Stock> coaches)
             end += v.Length;
         }
     }
-    public double Advance(Pose track, int direction, Controls crew, SteamPlant plant, double dt)
+    public double Advance(Pose track, int direction, Controls crew, SteamPlant? plant, double dt)
     {
         double mass = Vehicles.Sum(v => v.Mass);
-        double pull = plant.Advance(crew, Speed, dt);
+        double pull = plant?.Advance(crew, Speed, dt) ??
+            crew.Regulator * Math.Min(mass * .85, (engine.Kind == "road" ? 95000 : 250000) / Math.Max(1, Speed));
         Brake += (crew.Brake - Brake) * (1 - Math.Exp(-dt / .55));
         double rolling = mass * (.015 + .00042 * Speed + .000041 * Speed * Speed) + .55 * Speed * Speed;
         double slope = mass * 9.81 * track.Grade * direction;

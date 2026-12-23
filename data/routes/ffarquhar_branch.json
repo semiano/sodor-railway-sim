@@ -175,12 +175,292 @@
       "provenance": "original",
       "confidence": "estimate",
       "geometryProvenance": "original"
+    },
+    {
+      "id": "ElsbridgeWest",
+      "x": 7940,
+      "y": 20,
+      "z": -70,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "ElsbridgeEast",
+      "x": 8160,
+      "y": 20,
+      "z": -70,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "HackenbeckWest",
+      "x": 11140,
+      "y": 54,
+      "z": 390,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "HackenbeckEast",
+      "x": 11360,
+      "y": 54,
+      "z": 390,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "WharfEnd",
+      "x": -230,
+      "y": 0,
+      "z": 49,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "WharfShed",
+      "x": -185,
+      "y": 0,
+      "z": 49,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Harbour",
+      "x": -125,
+      "y": 0,
+      "z": 49,
+      "provenance": "tv",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Quay",
+      "x": -10,
+      "y": 0,
+      "z": 49,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Dairy",
+      "x": 620,
+      "y": 0,
+      "z": 49,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "FarmEnd",
+      "x": 675,
+      "y": 0,
+      "z": 49,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "StubEnd",
+      "x": -1230,
+      "y": 0,
+      "z": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "MainLine",
+      "x": -1160,
+      "y": 0,
+      "z": 17,
+      "provenance": "rws",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Junction",
+      "x": -240,
+      "y": 0,
+      "z": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Exchange",
+      "x": -45,
+      "y": 0,
+      "z": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "JunctionShed",
+      "x": 25,
+      "y": 0,
+      "z": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "ExchangeEnd",
+      "x": 85,
+      "y": 0,
+      "z": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "YardEnd",
+      "x": -220,
+      "y": 0,
+      "z": 31,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Sorting",
+      "x": -155,
+      "y": 0,
+      "z": 31,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Marshalling",
+      "x": -28,
+      "y": 0,
+      "z": 31,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "GoodsYard",
+      "x": 80,
+      "y": 0,
+      "z": 31,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "EastEnd",
+      "x": 120,
+      "y": 0,
+      "z": 31,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "TramEnd",
+      "x": 13940,
+      "y": 72,
+      "z": 37,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "TramShed",
+      "x": 14010,
+      "y": 72,
+      "z": 37,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "StoneDepot",
+      "x": 14120,
+      "y": 72,
+      "z": 37,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Loader",
+      "x": 14680,
+      "y": 72,
+      "z": 37,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Quarry",
+      "x": 14740,
+      "y": 72,
+      "z": 37,
+      "provenance": "rws",
+      "confidence": "estimate"
+    },
+    {
+      "id": "QuarryEnd",
+      "x": 14800,
+      "y": 72,
+      "z": 37,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "BranchShed",
+      "x": -63,
+      "y": 0,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "BusDepot",
+      "x": -60,
+      "y": 0,
+      "z": 22,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "KnapfordBus",
+      "x": 0,
+      "y": 0,
+      "z": 22,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "MillGate",
+      "x": 300,
+      "y": 0.59,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "DryawBus",
+      "x": 2600,
+      "y": 6,
+      "z": 108,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "FieldGate",
+      "x": 2800,
+      "y": 8.49,
+      "z": 130,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "ToryreckBus",
+      "x": 4850,
+      "y": 34,
+      "z": -138,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "BusEnd",
+      "x": 4900,
+      "y": 34,
+      "z": -138,
+      "provenance": "original",
+      "confidence": "estimate"
     }
   ],
   "edges": [
     {
       "from": "buffer",
-      "to": "west",
+      "to": "BranchShed",
       "limit": 5,
       "provenance": "original",
       "confidence": "estimate"
@@ -252,7 +532,7 @@
     },
     {
       "from": "Toryreck",
-      "to": "Elsbridge",
+      "to": "ElsbridgeWest",
       "via": [
         [
           5350,
@@ -272,8 +552,8 @@
       "confidence": "estimate"
     },
     {
-      "from": "Elsbridge",
-      "to": "Hackenbeck",
+      "from": "ElsbridgeEast",
+      "to": "HackenbeckWest",
       "via": [
         [
           8550,
@@ -289,7 +569,7 @@
       "confidence": "estimate"
     },
     {
-      "from": "Hackenbeck",
+      "from": "HackenbeckEast",
       "to": "approach",
       "via": [
         [
@@ -388,6 +668,496 @@
       "from": "delivery",
       "to": "sidingEnd",
       "limit": 2,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "ElsbridgeWest",
+      "to": "Elsbridge",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Elsbridge",
+      "to": "ElsbridgeEast",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "ElsbridgeWest",
+      "to": "ElsbridgeEast",
+      "limit": 8,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          7990,
+          -78
+        ],
+        [
+          8110,
+          -78
+        ]
+      ]
+    },
+    {
+      "from": "HackenbeckWest",
+      "to": "Hackenbeck",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Hackenbeck",
+      "to": "HackenbeckEast",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "HackenbeckWest",
+      "to": "HackenbeckEast",
+      "limit": 8,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          11190,
+          382
+        ],
+        [
+          11310,
+          382
+        ]
+      ]
+    },
+    {
+      "from": "WharfEnd",
+      "to": "WharfShed",
+      "limit": 9,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "WharfShed",
+      "to": "Harbour",
+      "limit": 9,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Harbour",
+      "to": "Quay",
+      "limit": 9,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Quay",
+      "to": "Dairy",
+      "limit": 9,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Dairy",
+      "to": "FarmEnd",
+      "limit": 9,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "StubEnd",
+      "to": "MainLine",
+      "limit": 13,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "MainLine",
+      "to": "Junction",
+      "limit": 13,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Junction",
+      "to": "Exchange",
+      "limit": 13,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Exchange",
+      "to": "JunctionShed",
+      "limit": 13,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "JunctionShed",
+      "to": "ExchangeEnd",
+      "limit": 13,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "YardEnd",
+      "to": "Sorting",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Sorting",
+      "to": "Marshalling",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Marshalling",
+      "to": "GoodsYard",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "GoodsYard",
+      "to": "EastEnd",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "TramEnd",
+      "to": "TramShed",
+      "limit": 7,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "TramShed",
+      "to": "StoneDepot",
+      "limit": 7,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "StoneDepot",
+      "to": "Loader",
+      "limit": 7,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Loader",
+      "to": "Quarry",
+      "limit": 7,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Quarry",
+      "to": "QuarryEnd",
+      "limit": 7,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Junction",
+      "to": "buffer",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Junction",
+      "to": "Sorting",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "YardEnd",
+      "to": "Quay",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "GoodsYard",
+      "to": "Dairy",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "yard",
+      "to": "StoneDepot",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Loader",
+      "to": "QuarryEnd",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          14705,
+          47
+        ],
+        [
+          14770,
+          47
+        ]
+      ]
+    },
+    {
+      "from": "Harbour",
+      "to": "GoodsYard",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          -80,
+          41
+        ],
+        [
+          20,
+          41
+        ]
+      ]
+    },
+    {
+      "from": "WharfShed",
+      "to": "Quay",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          -140,
+          58
+        ],
+        [
+          -60,
+          58
+        ]
+      ]
+    },
+    {
+      "from": "BranchShed",
+      "to": "west",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "BusDepot",
+      "to": "KnapfordBus",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "road": true
+    },
+    {
+      "from": "KnapfordBus",
+      "to": "MillGate",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          260,
+          22
+        ]
+      ],
+      "road": true
+    },
+    {
+      "from": "MillGate",
+      "to": "DryawBus",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          340,
+          -22
+        ],
+        [
+          800,
+          -22
+        ],
+        [
+          1900,
+          108
+        ]
+      ],
+      "road": true
+    },
+    {
+      "from": "DryawBus",
+      "to": "FieldGate",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          2760,
+          108
+        ]
+      ],
+      "road": true
+    },
+    {
+      "from": "FieldGate",
+      "to": "ToryreckBus",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "via": [
+        [
+          2840,
+          152
+        ],
+        [
+          3000,
+          152
+        ],
+        [
+          4400,
+          -138
+        ]
+      ],
+      "road": true
+    },
+    {
+      "from": "ToryreckBus",
+      "to": "BusEnd",
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate",
+      "road": true
+    }
+  ],
+  "crossings": [
+    {
+      "id": "MillGate",
+      "rail": "main",
+      "road": "road",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "FieldGate",
+      "rail": "main",
+      "road": "road",
+      "provenance": "original",
+      "confidence": "estimate"
+    }
+  ],
+  "industries": [
+    {
+      "id": "Quarry",
+      "kind": "quarry",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "rws",
+      "confidence": "estimate"
+    },
+    {
+      "id": "StoneDepot",
+      "kind": "depot",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Dairy",
+      "kind": "dairy",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Harbour",
+      "kind": "quay",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "tv",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Sorting",
+      "kind": "yard",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "GoodsYard",
+      "kind": "goods",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "MainLine",
+      "kind": "main",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "rws",
+      "confidence": "estimate"
+    },
+    {
+      "id": "Exchange",
+      "kind": "exchange",
+      "capacity": 12,
+      "productionSeconds": 45,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "BranchShed",
+      "kind": "shed",
+      "capacity": 12,
+      "productionSeconds": 90,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "WharfShed",
+      "kind": "shed",
+      "capacity": 12,
+      "productionSeconds": 90,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "JunctionShed",
+      "kind": "shed",
+      "capacity": 12,
+      "productionSeconds": 90,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "id": "TramShed",
+      "kind": "shed",
+      "capacity": 12,
+      "productionSeconds": 90,
       "provenance": "original",
       "confidence": "estimate"
     }

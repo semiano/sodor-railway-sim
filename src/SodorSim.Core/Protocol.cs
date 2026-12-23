@@ -9,44 +9,54 @@ public record World(Route Route, Schedule Schedule, Stock[] Roster, Block[] Bloc
     public static World Describe(Railway rail)
     {
         var plan = rail.Schedule;
-        string[] ids = [plan.Engine, .. plan.Coaches, .. plan.Trucks];
+        string[] ids = [.. plan.Districts.SelectMany(d => d.Wagons.Prepend(d.Engine)).Distinct(), "sir_topham_hatt"];
         return new(rail.Route, plan, ids.Select(id => rail.Roster[id]).ToArray(),
             rail.Edges.Select(e => new Block(e.Block, e.From, e.To, e.Length, e.Geometry)).ToArray());
     }
 }
 
-public record SteamState(double Pressure, double Water, double Fire, double Regulator, double Cutoff, double ExhaustRate);
+public record SteamState(double Pressure, double Water, double Fire, double Regulator, double Cutoff, double ExhaustRate, double Tank, double Coal);
+public record GateState(string Id, string? Owner, bool Closed);
 public record DutyState(int Step, string Name, string Action, string Target, string? NextStop, double Lateness);
 public record VehicleState(string Id, string Name, string Edge, double Offset, Point Position, double Heading,
-    double Grade, double Speed, string? Consist, SteamState? Steam, DutyState? Duty);
+    double Grade, double Speed, string? Consist, SteamState? Steam, DutyState? Duty, string Kind,
+    double Idle, double MaxIdle, double WheelTravel, int Direction, string Thought);
 public record Snapshot(double SimTime, double TimeScale, int Direction, double WheelTravel, long Stops, int Conflicts,
-    string Mood, string Thought, string LastMessage, string[] Occupied, string[] Granted, VehicleState[] Vehicles)
+    string Mood, string Thought, string LastMessage, string[] Occupied, string[] Granted, VehicleState[] Vehicles,
+    Job[] Jobs, DepotState[] Industries, GateState[] Crossings, RailEvent[] Events, int CrossingConflicts)
 {
     public static Snapshot Capture(Simulation sim, double scale)
     {
-        var plan = sim.Data.Schedule;
         var agent = sim.Agent;
-        var plant = sim.Steam;
-        var step = sim.Current;
-        var nextStop = plan.Steps.Skip(agent.Index).Concat(plan.Steps).FirstOrDefault(s => s.Action == "stop");
-        var duty = step == null ? null : new DutyState(agent.Index, step.Duty, step.Action, step.Target,
-            nextStop?.Target, step.Action == "stop" ? Math.Max(0, sim.Time - sim.Due) : 0);
-        var steam = new SteamState(plant.Pressure, plant.Water, plant.Fire, sim.Crew.Regulator, sim.Crew.Cutoff, plant.Exhaust);
+        IEnumerable<VehicleState> CaptureFleet(Working e)
+        {
+            var duty = e.Current is Step step ? new DutyState(e.Agent.Index, step.Duty, step.Action, step.Target, e.NextStop, 0) : null;
+            var steam = e.Steam is SteamPlant p ? new SteamState(p.Pressure, p.Water, p.Fire, e.Crew.Regulator,
+                e.Crew.Cutoff, p.Exhaust, p.Tank, p.Coal) : null;
+            return e.Vehicles.Select(v => new VehicleState(v.Stock.Id, v.Stock.Name, v.Edge, v.Offset,
+                v.Pose.Position, v.Pose.Yaw, v.Pose.Grade, v.Moving ? e.Train.Speed : 0,
+                v.Moving ? e.Stock.Id : null, v.Stock == e.Stock ? steam : null, v.Moving ? duty : null,
+                v.Stock.Kind!, e.Idle, e.MaxIdle, e.WheelTravel, e.Direction, e.Agent.Thought));
+        }
         var blocks = sim.Data.Edges.Select(e => e.Block);
-        return new(sim.Time, scale, sim.Direction, sim.WheelTravel, sim.StopCount, sim.Dispatcher.Conflicts,
+        return new(sim.Time, scale, sim.Local.Direction, sim.Local.WheelTravel, sim.StopCount, sim.Dispatcher.Conflicts,
             agent.Mood, agent.Thought, agent.LastMessage,
             blocks.Where(sim.Dispatcher.Occupied.ContainsKey).ToArray(),
-            blocks.Where(b => sim.Dispatcher.Owns(plan.Engine, b)).ToArray(),
-            sim.Vehicles.Select(v => new VehicleState(v.Stock.Id, v.Stock.Name, v.Edge, v.Offset,
-                v.Pose.Position, v.Pose.Yaw, v.Pose.Grade, v.Moving ? sim.Train.Speed : 0,
-                v.Moving ? plan.Engine : null, v.Stock.Id == plan.Engine ? steam : null,
-                v.Moving ? duty : null)).ToArray());
+            blocks.Where(sim.Dispatcher.Granted).ToArray(), sim.Fleet.SelectMany(CaptureFleet).ToArray(),
+            sim.Board.Jobs.ToArray(), sim.Board.Sites.Values.Select(s => new DepotState(s.Id, s.Stock, s.Capacity, s.Delivered)).ToArray(),
+            sim.Data.Route.Crossings.Select(c =>
+            {
+                var owner = sim.Dispatcher.GateOwner(c.Id);
+                return new GateState(c.Id, owner, owner != null && sim.Data.Roster[owner].Kind != "road");
+            }).ToArray(), sim.Events.TakeLast(16).ToArray(), sim.Dispatcher.CrossingConflicts);
     }
 }
 
+public record DepotState(string Id, int Stock, int Capacity, int Delivered);
+
 public static class Protocol
 {
-    public const int Version = 1;
+    public const int Version = 2;
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static byte[] Encode<T>(string type, long tick, T data) =>
         JsonSerializer.SerializeToUtf8Bytes(new Envelope<T>(Version, type, tick, data), Json);

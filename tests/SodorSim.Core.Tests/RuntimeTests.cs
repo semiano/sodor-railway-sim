@@ -12,7 +12,8 @@ public class RuntimeTests
         sim.Tick();
         using var doc = JsonDocument.Parse(Protocol.Encode("snapshot", sim.Ticks, Snapshot.Capture(sim, 1)));
         var root = doc.RootElement;
-        Assert.Equal(1, root.GetProperty("v").GetInt32());
+        Assert.Equal(2, root.GetProperty("v").GetInt32());
+        Assert.NotEmpty(root.GetProperty("data").GetProperty("jobs").EnumerateArray());
         Assert.Equal("snapshot", root.GetProperty("type").GetString());
         Assert.Equal(1, root.GetProperty("tick").GetInt64());
         var vehicles = root.GetProperty("data").GetProperty("vehicles");

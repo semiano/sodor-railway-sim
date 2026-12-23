@@ -6,18 +6,17 @@ public class PilotTests
     static Stock Engine => Rail.Roster[Rail.Schedule.Engine];
 
     [Fact]
-    public void FourCyclesReturnIntactOnTheClockWithBoundedHistory()
+    public void FourRoundTripsReturnIntactWithBoundedHistory()
     {
         var sim = new Simulation(Rail);
-        var order = Rail.Schedule.Steps.Where(s => s.Action == "stop").Select(s => s.Target).ToArray();
+        string[] order = ["Dryaw", "Toryreck", "Elsbridge", "Hackenbeck", "Ffarquhar",
+            "Hackenbeck", "Elsbridge", "Toryreck", "Dryaw", "Knapford"];
         for (int cycle = 1; cycle <= 4; cycle++)
         {
-            long end = cycle * Rail.Schedule.CycleSeconds * 20L;
-            while (sim.Ticks < end) sim.Tick();
-            Assert.Equal(cycle, sim.Cycles);
-            Assert.Equal(cycle * order.Length, sim.StopCount);
+            while (sim.StopCount < cycle * order.Length + 1 && sim.Time < 21600) sim.Tick();
+            Assert.Equal(cycle * order.Length + 1, sim.StopCount);
             Assert.Equal(order, sim.Stops.TakeLast(order.Length).Select(s => s.Station));
-            Assert.Equal((cycle - 1) * Rail.Schedule.CycleSeconds + Simulation.Dt, sim.Stops[^order.Length].Time, 6);
+            Assert.Equal(2 * cycle, sim.Local.Completed["Passenger"]);
             Assert.Equal(new[] { "thomas", "annie", "clarabel" }, sim.Train.Vehicles.Select(s => s.Id));
             Assert.Equal(0, sim.Dispatcher.Conflicts);
             Assert.InRange(sim.Agent.Memory.Count, 1, 64);
@@ -27,13 +26,13 @@ public class PilotTests
     }
 
     [Fact]
-    public void PassengerCoachesReportToTheirEngineBeforeDetachment()
+    public void PassengerCoachesReportToTheirEngineOnTheOutboundRun()
     {
         var sim = new Simulation(Rail);
         Assert.Equal(new[] { "thomas", "annie", "clarabel" }, sim.Train.Vehicles.Select(v => v.Id));
         var reports = new List<Message>();
-        sim.Bus.Sent += reports.Add;
-        for (int i = 0; i < 72000; i++) sim.Tick();
+        sim.Bus.Sent += m => { if (m.From is "Annie" or "Clarabel") reports.Add(m); };
+        for (int i = 0; i < 72000 && sim.StopCount < 6; i++) sim.Tick();
         Assert.Equal(new[] { "Annie", "Clarabel", "Annie", "Clarabel", "Annie", "Clarabel" }, reports.Select(m => m.From));
         Assert.All(reports, m =>
         {
@@ -142,11 +141,15 @@ public class PilotTests
     public void ShuntLeavesStoneInDeliverySiding()
     {
         var sim = Run();
-        Assert.True(sim.Finished);
-        Assert.Single(sim.Train.Vehicles);
+        var toby = sim.Fleet.Single(e => e.Stock.Id == "toby");
+        int delivered = toby.Completed["Stone"];
+        for (int i = 0; i < 12000 && toby.Completed["Stone"] == delivered; i++) sim.Tick();
+        Assert.True(toby.Completed["Stone"] > delivered);
+        Assert.Equal("StoneDepot", toby.Terminal);
+        Assert.Single(toby.Train.Vehicles);
         Assert.Equal(0, sim.Dispatcher.Conflicts);
-        Assert.Equal(2, sim.Vehicles.Count(v => v.Stock.Kind == "truck" && !v.Moving && v.Pose.Position.X > 14140));
-        Assert.Equal(2, sim.Vehicles.Count(v => v.Stock.Kind == "coach" && !v.Moving && v.Pose.Position.X < 14100));
+        Assert.Equal(2, toby.Vehicles.Count(v => !v.Moving && v.Pose.Position.X is > 14120 and < 14140));
+        Assert.Equal(2, sim.Vehicles.Count(v => v.Stock.Kind == "coach" && v.Moving));
     }
     [Fact]
     public void SameSeedReplaysExactly()
@@ -157,5 +160,67 @@ public class PilotTests
         Assert.Equal(a.Agent.Thought, b.Agent.Thought);
         Assert.Equal(a.Steam.Coal, b.Steam.Coal);
         Assert.Equal(a.Vehicles, b.Vehicles);
+        Assert.Equal(Protocol.Encode("snapshot", a.Ticks, Snapshot.Capture(a, 1)),
+            Protocol.Encode("snapshot", b.Ticks, Snapshot.Capture(b, 1)));
+    }
+    [Fact]
+    public void SixHoursOfWorkKeepAllDistrictsActive()
+    {
+        var sim = new Simulation(Rail);
+        var kinds = new HashSet<string>();
+        bool low = false, refilled = false;
+        for (int i = 0; i < 432000; i++)
+        {
+            sim.Tick();
+            if (i % 20 != 0) continue;
+            var wagons = sim.Board.Jobs.Where(j => j.Status == "assigned").SelectMany(j => j.Wagons).ToArray();
+            Assert.Equal(wagons.Length, wagons.Distinct().Count());
+            if (sim.Local.NeedsService) low = true;
+            if (low && sim.Local.Job?.Type == "Refuel" && sim.Steam.Tank > Engine.WaterCapacity * .99)
+            {
+                Assert.InRange(Math.Abs(sim.EnginePose.Position.X + 63), 0, 1);
+                refilled = true;
+                low = false;
+            }
+        }
+        Assert.True(refilled);
+        Assert.All(sim.Fleet, e =>
+        {
+            Assert.InRange(e.MaxIdle, 0, 60);
+            Assert.True(e.Completed.Values.Sum() > 1);
+            kinds.UnionWith(e.Completed.Keys);
+            Assert.InRange(e.Agent.Memory.Count, 1, 64);
+        });
+        Assert.Subset(kinds, new HashSet<string> { "Stone", "Milk", "Mail", "Coal", "Goods", "Harbour goods", "Shunt", "Empty", "Bus", "Passenger", "Refuel" });
+        Assert.Equal(0, sim.Dispatcher.CrossingConflicts);
+        Assert.Equal(0, sim.Dispatcher.Conflicts);
+    }
+    [Fact]
+    public void CrossingKeepsTheOtherModeOutUntilTheTailClears()
+    {
+        var d = new Dispatcher();
+        Assert.True(d.Approach("gate", "road", 150));
+        Assert.False(d.Approach("gate", "rail", 90));
+        d.CheckGate("gate", "road", 40);
+        Assert.False(d.Approach("gate", "rail", 70));
+        d.CheckGate("gate", "road", 56);
+        Assert.True(d.Approach("gate", "rail", 65));
+        Assert.False(d.Approach("gate", "road", 150));
+    }
+    [Fact]
+    public void CircularRequestsReleaseOnlySpeculativeLocks()
+    {
+        var d = new Dispatcher();
+        string? recovery = null;
+        d.Recovery += text => recovery = text;
+        Assert.True(d.Request("one", ["tail", "a"]));
+        d.Report("one", ["tail"]);
+        Assert.True(d.Request("two", ["b"]));
+        Assert.False(d.Request("one", ["b"]));
+        Assert.False(d.Request("two", ["a"]));
+        Assert.NotNull(recovery);
+        Assert.True(d.Request("two", ["a"]));
+        Assert.True(d.Request("one", ["b"]));
+        Assert.False(d.Request("two", ["tail"]));
     }
 }

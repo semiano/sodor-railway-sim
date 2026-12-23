@@ -2,7 +2,7 @@
   "provenance": "original",
   "confidence": "estimate",
   "engine": "thomas",
-  "cycleSeconds": 5400,
+  "cycleSeconds": 0,
   "coaches": [
     "annie",
     "clarabel"
@@ -14,13 +14,18 @@
   "paths": {
     "main": [
       "buffer",
+      "BranchShed",
       "west",
       "Knapford",
       "east",
       "Dryaw",
       "Toryreck",
+      "ElsbridgeWest",
       "Elsbridge",
+      "ElsbridgeEast",
+      "HackenbeckWest",
       "Hackenbeck",
+      "HackenbeckEast",
       "approach",
       "neck",
       "fork",
@@ -42,134 +47,244 @@
       "yard",
       "delivery",
       "sidingEnd"
+    ],
+    "wharf": [
+      "WharfEnd",
+      "WharfShed",
+      "Harbour",
+      "Quay",
+      "Dairy",
+      "FarmEnd"
+    ],
+    "exchange": [
+      "StubEnd",
+      "MainLine",
+      "Junction",
+      "Exchange",
+      "JunctionShed",
+      "ExchangeEnd"
+    ],
+    "yard": [
+      "YardEnd",
+      "Sorting",
+      "Marshalling",
+      "GoodsYard",
+      "EastEnd"
+    ],
+    "tramway": [
+      "TramEnd",
+      "TramShed",
+      "StoneDepot",
+      "Loader",
+      "Quarry",
+      "QuarryEnd"
+    ],
+    "road": [
+      "BusDepot",
+      "KnapfordBus",
+      "MillGate",
+      "DryawBus",
+      "FieldGate",
+      "ToryreckBus",
+      "BusEnd"
     ]
   },
   "steps": [
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Knapford",
       "due": 0,
-      "dwell": 15,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Dryaw",
-      "due": 210,
-      "dwell": 25,
+      "due": 0,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Toryreck",
-      "due": 420,
-      "dwell": 25,
+      "due": 0,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Elsbridge",
-      "due": 660,
-      "dwell": 25,
+      "due": 0,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Hackenbeck",
-      "due": 920,
-      "dwell": 25,
+      "due": 0,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Morning local",
+      "duty": "Passenger",
       "path": "main",
       "target": "Ffarquhar",
-      "due": 1190,
-      "dwell": 35,
+      "due": 0,
+      "dwell": 14,
       "action": "stop",
       "provenance": "original",
       "confidence": "estimate"
-    },
+    }
+  ],
+  "districts": [
     {
-      "duty": "Stone yard",
+      "engine": "thomas",
       "path": "main",
-      "target": "Ffarquhar",
-      "dwell": 10,
-      "action": "detach",
+      "stops": [
+        "Knapford",
+        "Dryaw",
+        "Toryreck",
+        "Elsbridge",
+        "Hackenbeck",
+        "Ffarquhar"
+      ],
+      "shed": "BranchShed",
+      "wagons": [
+        "annie",
+        "clarabel"
+      ],
+      "outbound": [
+        "Passenger"
+      ],
+      "inbound": [
+        "Passenger"
+      ],
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Stone yard",
-      "path": "main",
-      "target": "head",
-      "dwell": 8,
-      "action": "clear",
+      "engine": "percy",
+      "path": "wharf",
+      "stops": [
+        "Harbour",
+        "Dairy"
+      ],
+      "shed": "WharfShed",
+      "wagons": [
+        "tank",
+        "mail"
+      ],
+      "outbound": [
+        "Mail",
+        "Empty"
+      ],
+      "inbound": [
+        "Milk",
+        "Harbour goods"
+      ],
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Stone yard",
-      "path": "loop",
-      "target": "neck",
-      "dwell": 8,
-      "action": "run-round",
+      "engine": "toby",
+      "path": "tramway",
+      "stops": [
+        "Quarry",
+        "StoneDepot"
+      ],
+      "shed": "TramShed",
+      "wagons": [
+        "hopper",
+        "troublesome_truck_1"
+      ],
+      "outbound": [
+        "Stone"
+      ],
+      "inbound": [
+        "Empty"
+      ],
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Stone yard",
-      "path": "siding",
-      "target": "yard",
-      "dwell": 10,
-      "action": "couple",
+      "engine": "edward",
+      "path": "exchange",
+      "stops": [
+        "MainLine",
+        "Exchange"
+      ],
+      "shed": "JunctionShed",
+      "wagons": [
+        "coal",
+        "van"
+      ],
+      "outbound": [
+        "Coal",
+        "Goods"
+      ],
+      "inbound": [
+        "Empty",
+        "Goods"
+      ],
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Stone yard",
-      "path": "siding",
-      "target": "delivery",
-      "dwell": 10,
-      "action": "drop",
+      "engine": "diesel",
+      "path": "yard",
+      "stops": [
+        "Sorting",
+        "GoodsYard"
+      ],
+      "shed": null,
+      "wagons": [
+        "open",
+        "troublesome_truck_2"
+      ],
+      "outbound": [
+        "Shunt",
+        "Marshal"
+      ],
+      "inbound": [
+        "Shunt",
+        "Marshal"
+      ],
       "provenance": "original",
       "confidence": "estimate"
     },
     {
-      "duty": "Stone yard",
-      "path": "siding",
-      "target": "yard",
-      "due": 3600,
-      "dwell": 0,
-      "action": "stable",
-      "service": true,
+      "engine": "bertie",
+      "path": "road",
+      "stops": [
+        "KnapfordBus",
+        "DryawBus",
+        "ToryreckBus"
+      ],
+      "shed": null,
+      "wagons": [],
+      "outbound": [
+        "Bus"
+      ],
+      "inbound": [
+        "Bus"
+      ],
       "provenance": "original",
       "confidence": "estimate"
-    },
-    { "duty": "Yard return", "path": "siding", "target": "delivery", "action": "recover", "dwell": 10, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Yard return", "path": "siding", "target": "yard", "action": "detach", "dwell": 10, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Yard return", "path": "siding", "target": "neck", "action": "clear", "dwell": 8, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Yard return", "path": "loop", "target": "head", "action": "run-round", "dwell": 8, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Ffarquhar", "action": "rejoin", "dwell": 20, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Hackenbeck", "action": "stop", "due": 4100, "dwell": 25, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Elsbridge", "action": "stop", "due": 4380, "dwell": 25, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Toryreck", "action": "stop", "due": 4660, "dwell": 25, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Dryaw", "action": "stop", "due": 4880, "dwell": 25, "provenance": "original", "confidence": "estimate" },
-    { "duty": "Return local", "path": "main", "target": "Knapford", "action": "service", "service": true, "due": 5399, "dwell": 1, "provenance": "original", "confidence": "estimate" }
+    }
   ]
 }
