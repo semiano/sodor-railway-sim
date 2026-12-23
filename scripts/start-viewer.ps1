@@ -103,7 +103,7 @@ if ($Mode -eq 'Remote') {
         Start-Sleep -Seconds 2
     }
     if (-not $healthy) { throw "Server did not become healthy within $HealthTimeoutSeconds s. Check: docker compose logs sodor-sim" }
-    Write-Host '    Server healthy. Dashboard: http://localhost:8080'
+    Write-Host "    Server healthy. Dashboard: http://localhost:$Port"
 }
 
 if (-not $NoBuild) {
