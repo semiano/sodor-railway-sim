@@ -1,0 +1,395 @@
+{
+  "id": "ffarquhar_branch",
+  "provenance": "original",
+  "confidence": "estimate",
+  "gauge": {
+    "metres": 1.435,
+    "provenance": "original",
+    "confidence": "documented"
+  },
+  "nodes": [
+    {
+      "id": "buffer",
+      "x": -100,
+      "y": 0,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "west",
+      "x": -50,
+      "y": 0,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Knapford",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "east",
+      "x": 50,
+      "y": 0,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Dryaw",
+      "x": 2600,
+      "y": 6,
+      "z": 130,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Toryreck",
+      "x": 4850,
+      "y": 34,
+      "z": -160,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Elsbridge",
+      "x": 8050,
+      "y": 20,
+      "z": -70,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Hackenbeck",
+      "x": 11250,
+      "y": 54,
+      "z": 390,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "approach",
+      "x": 13850,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "neck",
+      "x": 13975,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "fork",
+      "x": 14005,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "loopWest",
+      "x": 14030,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "Ffarquhar",
+      "x": 14100,
+      "y": 72,
+      "z": 0,
+      "station": true,
+      "provenance": "rws",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "loopEast",
+      "x": 14125,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "head",
+      "x": 14155,
+      "y": 72,
+      "z": 0,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "yard",
+      "x": 14090,
+      "y": 72,
+      "z": 18,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "delivery",
+      "x": 14140,
+      "y": 72,
+      "z": 18,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    },
+    {
+      "id": "sidingEnd",
+      "x": 14175,
+      "y": 72,
+      "z": 18,
+      "provenance": "original",
+      "confidence": "estimate",
+      "geometryProvenance": "original"
+    }
+  ],
+  "edges": [
+    {
+      "from": "buffer",
+      "to": "west",
+      "limit": 5,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "west",
+      "to": "Knapford",
+      "limit": 8,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Knapford",
+      "to": "east",
+      "limit": 10,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "west",
+      "to": "east",
+      "via": [
+        [
+          -20,
+          -6
+        ],
+        [
+          20,
+          -6
+        ]
+      ],
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "east",
+      "to": "Dryaw",
+      "via": [
+        [
+          800,
+          0
+        ],
+        [
+          1900,
+          130
+        ]
+      ],
+      "limit": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Dryaw",
+      "to": "Toryreck",
+      "via": [
+        [
+          3000,
+          130
+        ],
+        [
+          4400,
+          -160
+        ]
+      ],
+      "limit": 15,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Toryreck",
+      "to": "Elsbridge",
+      "via": [
+        [
+          5350,
+          -160
+        ],
+        [
+          6700,
+          -310
+        ],
+        [
+          7700,
+          -70
+        ]
+      ],
+      "limit": 18,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Elsbridge",
+      "to": "Hackenbeck",
+      "via": [
+        [
+          8550,
+          -70
+        ],
+        [
+          10750,
+          390
+        ]
+      ],
+      "limit": 16,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Hackenbeck",
+      "to": "approach",
+      "via": [
+        [
+          11700,
+          390
+        ],
+        [
+          13400,
+          0
+        ]
+      ],
+      "limit": 17,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "approach",
+      "to": "neck",
+      "limit": 10,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "neck",
+      "to": "fork",
+      "limit": 6,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "fork",
+      "to": "loopWest",
+      "limit": 6,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "loopWest",
+      "to": "Ffarquhar",
+      "limit": 6,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "Ffarquhar",
+      "to": "loopEast",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "loopEast",
+      "to": "head",
+      "limit": 4,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "loopWest",
+      "to": "loopEast",
+      "via": [
+        [
+          14060,
+          -6
+        ],
+        [
+          14095,
+          -6
+        ]
+      ],
+      "limit": 3,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "fork",
+      "to": "yard",
+      "via": [
+        [
+          14055,
+          18
+        ]
+      ],
+      "limit": 3,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "yard",
+      "to": "delivery",
+      "limit": 3,
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "from": "delivery",
+      "to": "sidingEnd",
+      "limit": 2,
+      "provenance": "original",
+      "confidence": "estimate"
+    }
+  ]
+}

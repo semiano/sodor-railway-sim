@@ -1,0 +1,11 @@
+.tools/
+.godot/
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+data_packs/*
+!data_packs/README.md
+!data_packs/manifest.schema.json

@@ -1,0 +1,563 @@
+[
+  {
+    "id": "thomas",
+    "name": "Thomas",
+    "prototype": "LB&SCR E2 0-6-0T",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "eager, impulsive",
+      "style": "quick questions",
+      "goal": "win independent work",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "edward",
+    "name": "Edward",
+    "prototype": "Furness Railway 4-4-0",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "considerate, patient",
+      "style": "gentle examples",
+      "goal": "teach juniors",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "henry",
+    "name": "Henry",
+    "prototype": "rebuilt LMS Black Five style 4-6-0",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "sensitive, persistent",
+      "style": "measured concerns",
+      "goal": "master heavy goods",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "gordon",
+    "name": "Gordon",
+    "prototype": "Gresley A1/A3 style 4-6-2",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "proud, driven",
+      "style": "formal declarations",
+      "goal": "protect express timings",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "james",
+    "name": "James",
+    "prototype": "L&YR rebuilt 2-6-0",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "vain, industrious",
+      "style": "polished boasts",
+      "goal": "earn passenger turns",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "percy",
+    "name": "Percy",
+    "prototype": "industrial 0-4-0ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "curious, sincere",
+      "style": "short puzzles",
+      "goal": "serve the mail",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "toby",
+    "name": "Toby",
+    "prototype": "GER J70 0-6-0 tram",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "practical, dry",
+      "style": "quiet wit",
+      "goal": "keep the tramroad safe",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "duck",
+    "name": "Duck",
+    "prototype": "GWR 57xx 0-6-0PT",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "methodical, loyal",
+      "style": "procedural reminders",
+      "goal": "maintain high standards",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "donald",
+    "name": "Donald",
+    "prototype": "Caledonian 812 0-6-0",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "protective, bold",
+      "style": "blunt offers",
+      "goal": "help his twin",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "douglas",
+    "name": "Douglas",
+    "prototype": "Caledonian 812 0-6-0",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "resourceful, brave",
+      "style": "wry plans",
+      "goal": "rescue stranded stock",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "oliver",
+    "name": "Oliver",
+    "prototype": "GWR 14xx 0-4-2T",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "independent, optimistic",
+      "style": "confident promises",
+      "goal": "prove adaptable",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "diesel",
+    "name": "Diesel",
+    "prototype": "BR Class 08",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "ambitious, calculating",
+      "style": "pointed observations",
+      "goal": "gain influence",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "daisy",
+    "name": "Daisy",
+    "prototype": "BR diesel railcar",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "particular, playful",
+      "style": "dramatic objections",
+      "goal": "provide a comfortable ride",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "boco",
+    "name": "BoCo",
+    "prototype": "BR Class 28 Co-Bo",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "level-headed, firm",
+      "style": "clear instructions",
+      "goal": "settle disagreements",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "bill",
+    "name": "Bill",
+    "prototype": "Bagnall 0-4-0ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "mischievous, quick",
+      "style": "teasing questions",
+      "goal": "outwit visitors",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "ben",
+    "name": "Ben",
+    "prototype": "Bagnall 0-4-0ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "inventive, lively",
+      "style": "mock surprise",
+      "goal": "match his twin",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "emily",
+    "name": "Emily",
+    "prototype": "Stirling Single 4-2-2",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "tv",
+    "personality": {
+      "traits": "assertive, caring",
+      "style": "direct suggestions",
+      "goal": "organise a busy day",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "henrietta",
+    "name": "Henrietta",
+    "prototype": "tram coach",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "observant, devoted",
+      "style": "soft recollections",
+      "goal": "stay with her tram",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "annie",
+    "name": "Annie",
+    "prototype": "passenger coach",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "watchful, mature",
+      "style": "gentle cautions",
+      "goal": "steady departures",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "clarabel",
+    "name": "Clarabel",
+    "prototype": "brake coach",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "attentive, sociable",
+      "style": "rearward reports",
+      "goal": "guard the tail",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "toad",
+    "name": "Toad",
+    "prototype": "GWR brake van",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "courteous, reflective",
+      "style": "respectful requests",
+      "goal": "support the crew",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "troublesome_trucks",
+    "name": "Troublesome Trucks",
+    "prototype": "goods wagons",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "unruly, opportunistic",
+      "style": "group muttering",
+      "goal": "disrupt routines",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "bertie",
+    "name": "Bertie",
+    "prototype": "bus",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "competitive, friendly",
+      "style": "sporting challenges",
+      "goal": "make connections",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "terence",
+    "name": "Terence",
+    "prototype": "crawler tractor",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "steady, helpful",
+      "style": "plain reassurance",
+      "goal": "clear obstacles",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "harold",
+    "name": "Harold",
+    "prototype": "helicopter",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "energetic, confident",
+      "style": "brief air reports",
+      "goal": "reach emergencies",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "sir_topham_hatt",
+    "name": "Sir Topham Hatt",
+    "prototype": "Fat Controller",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "fair, exacting",
+      "style": "concise decisions",
+      "goal": "keep services dependable",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "skarloey",
+    "name": "Skarloey",
+    "prototype": "Talyllyn 0-4-2ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "experienced, kind",
+      "style": "quiet anecdotes",
+      "goal": "guide the fleet",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "rheneas",
+    "name": "Rheneas",
+    "prototype": "Dolgoch 0-4-0WT",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "resolute, modest",
+      "style": "understated reports",
+      "goal": "sustain service",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "sir_handel",
+    "name": "Sir Handel",
+    "prototype": "Sir Haydn 0-4-2ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "temperamental, proud",
+      "style": "sharp remarks",
+      "goal": "secure good coaches",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "peter_sam",
+    "name": "Peter Sam",
+    "prototype": "Edward Thomas 0-4-2ST",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "cheerful, willing",
+      "style": "bright greetings",
+      "goal": "improve reliability",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "rusty",
+    "name": "Rusty",
+    "prototype": "Midlander diesel",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "diligent, thoughtful",
+      "style": "practical advice",
+      "goal": "repair the line",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "duncan",
+    "name": "Duncan",
+    "prototype": "Douglas 0-4-0WT",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "restless, outspoken",
+      "style": "short complaints",
+      "goal": "avoid delays",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "duke",
+    "name": "Duke",
+    "prototype": "Prince 0-4-0ST+T",
+    "prototypeProvenance": "fan",
+    "confidence": "estimate",
+    "provenance": "rws",
+    "personality": {
+      "traits": "traditional, patient",
+      "style": "formal lessons",
+      "goal": "pass down experience",
+      "provenance": "original"
+    }
+  },
+  {
+    "id": "alder",
+    "name": "Alder",
+    "prototype": "works tank 0-6-0T",
+    "prototypeProvenance": "original",
+    "confidence": "estimate",
+    "provenance": "original",
+    "personality": {
+      "traits": "punctual, attentive",
+      "style": "brief",
+      "goal": "make every connection",
+      "provenance": "original"
+    },
+    "kind": "engine",
+    "length": 9.6,
+    "width": 2.7,
+    "height": 3.9,
+    "mass": 48000,
+    "cylinder": 0.43,
+    "stroke": 0.61,
+    "wheel": 1.37,
+    "pressure": 1150000
+  },
+  {
+    "id": "elm",
+    "name": "Elm",
+    "prototype": "bogie coach",
+    "prototypeProvenance": "original",
+    "confidence": "estimate",
+    "provenance": "original",
+    "personality": {
+      "traits": "calm, patient",
+      "style": "soft",
+      "goal": "carry commuters",
+      "provenance": "original"
+    },
+    "kind": "coach",
+    "length": 15,
+    "width": 2.75,
+    "height": 3.7,
+    "mass": 23000
+  },
+  {
+    "id": "ash",
+    "name": "Ash",
+    "prototype": "brake coach",
+    "prototypeProvenance": "original",
+    "confidence": "estimate",
+    "provenance": "original",
+    "personality": {
+      "traits": "alert, steady",
+      "style": "clear",
+      "goal": "check the rear",
+      "provenance": "original"
+    },
+    "kind": "coach",
+    "length": 15,
+    "width": 2.75,
+    "height": 3.7,
+    "mass": 24000
+  },
+  {
+    "id": "hopper1",
+    "name": "Hopper1",
+    "prototype": "stone wagon",
+    "prototypeProvenance": "original",
+    "confidence": "estimate",
+    "provenance": "original",
+    "personality": {
+      "traits": "quiet, robust",
+      "style": "terse",
+      "goal": "deliver ballast",
+      "provenance": "original"
+    },
+    "kind": "truck",
+    "length": 6,
+    "width": 2.45,
+    "height": 2.5,
+    "mass": 17000
+  },
+  {
+    "id": "hopper2",
+    "name": "Hopper2",
+    "prototype": "stone wagon",
+    "prototypeProvenance": "original",
+    "confidence": "estimate",
+    "provenance": "original",
+    "personality": {
+      "traits": "steady, robust",
+      "style": "terse",
+      "goal": "deliver stone",
+      "provenance": "original"
+    },
+    "kind": "truck",
+    "length": 6,
+    "width": 2.45,
+    "height": 2.5,
+    "mass": 17000
+  }
+]

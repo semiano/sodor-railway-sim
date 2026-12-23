@@ -1,0 +1,162 @@
+{
+  "provenance": "original",
+  "confidence": "estimate",
+  "engine": "alder",
+  "coaches": [
+    "elm",
+    "ash"
+  ],
+  "trucks": [
+    "hopper1",
+    "hopper2"
+  ],
+  "paths": {
+    "main": [
+      "buffer",
+      "west",
+      "Knapford",
+      "east",
+      "Dryaw",
+      "Toryreck",
+      "Elsbridge",
+      "Hackenbeck",
+      "approach",
+      "neck",
+      "fork",
+      "loopWest",
+      "Ffarquhar",
+      "loopEast",
+      "head"
+    ],
+    "loop": [
+      "neck",
+      "fork",
+      "loopWest",
+      "loopEast",
+      "head"
+    ],
+    "siding": [
+      "neck",
+      "fork",
+      "yard",
+      "delivery",
+      "sidingEnd"
+    ]
+  },
+  "steps": [
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Knapford",
+      "due": 0,
+      "dwell": 15,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Dryaw",
+      "due": 210,
+      "dwell": 25,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Toryreck",
+      "due": 420,
+      "dwell": 25,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Elsbridge",
+      "due": 660,
+      "dwell": 25,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Hackenbeck",
+      "due": 920,
+      "dwell": 25,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Morning local",
+      "path": "main",
+      "target": "Ffarquhar",
+      "due": 1190,
+      "dwell": 35,
+      "action": "stop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "main",
+      "target": "Ffarquhar",
+      "dwell": 10,
+      "action": "detach",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "main",
+      "target": "head",
+      "dwell": 8,
+      "action": "clear",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "loop",
+      "target": "neck",
+      "dwell": 8,
+      "action": "run-round",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "siding",
+      "target": "yard",
+      "dwell": 10,
+      "action": "couple",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "siding",
+      "target": "delivery",
+      "dwell": 10,
+      "action": "drop",
+      "provenance": "original",
+      "confidence": "estimate"
+    },
+    {
+      "duty": "Stone yard",
+      "path": "siding",
+      "target": "yard",
+      "dwell": 0,
+      "action": "stable",
+      "provenance": "original",
+      "confidence": "estimate"
+    }
+  ]
+}
