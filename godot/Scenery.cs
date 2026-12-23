@@ -14,6 +14,8 @@ static class Art
         var label = new Label3D
         {
             Text = text,
+            Layers = 2,
+            AlphaCut = Label3D.AlphaCutMode.Discard,
             Position = at,
             FontSize = 48,
             PixelSize = scale,
@@ -28,36 +30,102 @@ static class Art
     }
 }
 
-sealed class Scenery(Node3D parent, Railway rail)
+sealed class Scenery(Node3D parent, Railway rail, bool classic)
 {
     const int Size = 1000;
     readonly Dictionary<Vector2I, Node3D> visible = [];
     readonly Dictionary<Vector2I, Task<Tile>> pending = [];
     readonly Dictionary<string, Material> paint = [];
+    Vector3 renderOrigin;
+    readonly Dictionary<Vector2I, Tile> tiles = [];
+    readonly Dictionary<Vector2I, TriangleMesh> terrain = [];
+    readonly BoxMesh box = new();
+    readonly SphereMesh clump = new() { RadialSegments = 9, Rings = 5 };
+    readonly Texture2D grit = Noise();
+    static Texture2D Noise()
+    {
+        byte[] bytes = new byte[256*256*3];
+        new Random(1984).NextBytes(bytes);
+        using var img = Image.CreateFromData(256, 256, false, Image.Format.Rgb8, bytes);
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+    static int Finish(string color) => color switch
+    {
+        "617e4e" => 1,
+        "365939" or "496634" or "486942" or "57753c" => 2,
+        "857d73" or "958b7f" => 3,
+        "827a68" => 4,
+        "59473d" or "765238" or "987452" or "614834" => 5,
+        "858587" => 6,
+        "9c5746" or "a45e44" or "995139" or "8b6550" => 7,
+        "498b9d" => 8,
+        _ => 0
+    };
+    public void SetLook(bool on)
+    {
+        classic = on;
+        paint.Clear();
+        foreach (var (id, old) in visible.ToArray())
+        {
+            old.QueueFree();
+            var node = Attach(tiles[id], id);
+            node.Position = old.Position;
+            visible[id] = node;
+        }
+    }
+    public float Trace(Vector3 eye, Vector3 ray)
+    {
+        float depth = 240;
+        foreach (var (id, node) in visible)
+        {
+            var local = eye - node.Position;
+            var hit = terrain[id].IntersectRay(local, ray);
+            if (hit.Count != 0) depth = Math.Min(depth, local.DistanceTo(hit["position"].AsVector3()));
+            foreach (var bounds in tiles[id].Props)
+                if (bounds.IntersectsSegment(local, local + ray*depth))
+                    depth = Math.Min(depth, (bounds.GetCenter()-local).Dot(ray));
+        }
+        return depth;
+    }
     readonly Dictionary<Vector2I, List<(Node3D arm, string block)>> semaphores = [];
     readonly Dictionary<Vector2I, List<(Node3D arm, string id)>> gates = [];
     sealed class Tile
     {
         public List<Vector3> Ground = [];
+        public List<Aabb> Props = [];
         public Dictionary<string, List<Transform3D>> Boxes = [];
+        public Dictionary<string, List<Transform3D>> Dressing = [];
         public List<(Vector3, string)> Signs = [];
         public List<(Vector3, string)> Signals = [];
         public List<(Vector3, string)> Gates = [];
-        public void Box(string color, Vector3 pos, Vector3 size, float yaw = 0, float grade = 0)
+        public void Box(string color, Vector3 pos, Vector3 size, float yaw = 0, float grade = 0, bool extra = false)
         {
-            if (!Boxes.TryGetValue(color, out var list)) Boxes[color] = list = [];
+            var groups = extra ? Dressing : Boxes;
+            if (!groups.TryGetValue(color, out var list)) groups[color] = list = [];
             var basis = new Basis(Vector3.Up, -yaw) * new Basis(Vector3.Back, grade) * Basis.FromScale(size);
             list.Add(new(basis, pos));
+            if (size.Y >= 1) Props.Add(new Aabb(pos-size/2, size));
         }
     }
     static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
     public void Stream(Point camera, Point origin, string[] granted, GateState[] crossings)
     {
+        if (renderOrigin != origin.Vec())
+        {
+            renderOrigin = origin.Vec();
+            foreach (var mat in paint.Values.OfType<ShaderMaterial>()) mat.SetShaderParameter("origin", renderOrigin);
+        }
         var center = new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size));
         bool Near(Vector2I id) => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1;
         foreach (var (id, node) in visible.ToArray())
         {
-            if (!Near(id)) { node.QueueFree(); visible.Remove(id); semaphores.Remove(id); gates.Remove(id); }
+            if (!Near(id))
+            {
+                node.QueueFree();
+                visible.Remove(id); semaphores.Remove(id); gates.Remove(id);
+                tiles.Remove(id); terrain[id].Dispose(); terrain.Remove(id);
+            }
             else node.Position = (Corner(id) - origin).Vec();
         }
         int budget = 1;
@@ -66,7 +134,10 @@ sealed class Scenery(Node3D parent, Railway rail)
             if (!task.IsCompleted) continue;
             pending.Remove(id);
             if (!Near(id)) continue;
-            var node = Attach(task.GetAwaiter().GetResult(), id);
+            var tile = tiles[id] = task.GetAwaiter().GetResult();
+            terrain[id] = new TriangleMesh();
+            terrain[id].CreateFromFaces(tile.Ground.ToArray());
+            var node = Attach(tile, id);
             node.Position = (Corner(id) - origin).Vec();
             visible.Add(id, node);
             if (--budget == 0) break;
@@ -92,7 +163,16 @@ sealed class Scenery(Node3D parent, Railway rail)
         parent.AddChild(node);
         Material ColorOf(string hex)
         {
-            if (!paint.ContainsKey(hex)) paint[hex] = Art.Paint(hex);
+            if (!paint.ContainsKey(hex))
+            {
+                if (!classic || DisplayServer.GetName() == "headless") return paint[hex] = Art.Paint(hex);
+                var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://set.gdshader") };
+                mat.SetShaderParameter("paint", new Color(hex));
+                mat.SetShaderParameter("grit", grit);
+                mat.SetShaderParameter("kind", Finish(hex));
+                mat.SetShaderParameter("origin", renderOrigin);
+                paint[hex] = mat;
+            }
             return paint[hex];
         }
         var ground = new SurfaceTool();
@@ -101,15 +181,25 @@ sealed class Scenery(Node3D parent, Railway rail)
         ground.GenerateNormals();
         node.AddChild(new MeshInstance3D { Mesh = ground.Commit(), MaterialOverride = ColorOf("617e4e") });
         ground.Dispose();
-        foreach (var (color, boxes) in t.Boxes)
+        foreach (var (color, boxes) in classic ? t.Boxes.Concat(t.Dressing) : t.Boxes)
         {
+            bool leaf = classic && Finish(color) == 2;
+            bool stone = classic && Finish(color) == 3;
+            int count = leaf ? 3 : 1;
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                Mesh = new BoxMesh(),
-                InstanceCount = boxes.Count
+                Mesh = leaf || stone ? clump : box,
+                InstanceCount = boxes.Count * count
             };
-            for (int i = 0; i < boxes.Count; i++) mm.SetInstanceTransform(i, boxes[i]);
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                var tr = boxes[i];
+                mm.SetInstanceTransform(i*count, stone ? tr.ScaledLocal(new(1.53f,1.68f,1.45f)) : tr);
+                if (!leaf) continue;
+                mm.SetInstanceTransform(i*count+1, tr.TranslatedLocal(new(.31f,.09f,.16f)).ScaledLocal(Vector3.One*.72f));
+                mm.SetInstanceTransform(i*count+2, tr.TranslatedLocal(new(-.32f,-.08f,-.14f)).ScaledLocal(Vector3.One*.81f));
+            }
             node.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ColorOf(color) });
         }
         foreach (var (pos, name) in t.Signs) Art.Sign(node, name, pos, .018f);
@@ -193,6 +283,19 @@ sealed class Scenery(Node3D parent, Railway rail)
             t.Box("614834", p + Vector3.Up * (h * .22f), new(.65f, h * .65f, .65f));
             t.Box(i % 2 == 0 ? "365939" : "496634", p + Vector3.Up * (h * .62f), new(h * .54f, h * .52f, h * .55f), i);
             t.Box(i % 2 == 0 ? "486942" : "57753c", p + Vector3.Up * (h * .85f), new(h * .38f, h * .35f, h * .38f), i + .4f);
+        }
+        // Smaller groves along the main line, clear of the parallel roads and yards.
+        for (int i = 0; i < 95; i++)
+        {
+            int x = rng.Next(Size);
+            double u = x + corner.X;
+            if (u < 900 || u > 13900) continue;
+            int z = (int)(Profile(u).z - corner.Z) + rng.Next(28, 85);
+            if (z < 0 || z >= Size) continue;
+            var p = Land(x,z);
+            float h = rng.Next(4, 11);
+            t.Box("614834", p + Vector3.Up * (h*.21f), new(.4f,h*.62f,.4f), extra:true);
+            t.Box(i%2 == 0 ? "486942" : "57753c", p + Vector3.Up * (h*.62f), new(h*.59f,h*.78f,h*.54f), i, extra:true);
         }
         foreach (var edge in rail.Edges)
         {

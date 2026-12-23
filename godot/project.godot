@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Branchworks | Morning Local"
 run/main_scene="res://Main.tscn"
-config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 
 [display]
 window/size/viewport_width=1600
@@ -16,8 +16,15 @@ window/stretch/mode="canvas_items"
 project/assembly_name="SodorPilot"
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.web="gl_compatibility"
+rendering_device/fallback_to_opengl3=true
+lights_and_shadows/directional_shadow/size=4096
+camera/depth_of_field/depth_of_field_bokeh_shape=2
 anti_aliasing/quality/msaa_3d=2
 
 [pilot]
 idle_seconds=60.0
+blur_strength=0.42
+safe_frame=false
+cadence_25=false
