@@ -5,127 +5,132 @@ namespace SodorSim.Core;
 
 public sealed class Dispatcher
 {
-    readonly Dictionary<string,string> locks=new();
-    readonly Dictionary<string,string> occupied=new();
-    public IReadOnlyDictionary<string,string> Occupied=>occupied;
+    readonly Dictionary<string, string> locks = new();
+    readonly Dictionary<string, string> occupied = new();
+    public IReadOnlyDictionary<string, string> Occupied => occupied;
     public int Conflicts { get; private set; }
-    public bool Owns(string owner,string block)=>locks.GetValueOrDefault(block)==owner;
-    public bool Request(string owner,IEnumerable<string> route)
+    public bool Owns(string owner, string block) => locks.GetValueOrDefault(block) == owner;
+    public bool Request(string owner, IEnumerable<string> route)
     {
-        var required=route.ToHashSet();
-        if(required.Any(b=>locks.TryGetValue(b,out var other) && other!=owner)) return false;
-        foreach(var b in locks.Keys.Where(b=>locks[b]==owner && !required.Contains(b) && !occupied.ContainsKey(b)).ToArray())
+        var required = route.ToHashSet();
+        if (required.Any(b => locks.TryGetValue(b, out var other) && other != owner)) return false;
+        foreach (var b in locks.Keys.Where(b => locks[b] == owner && !required.Contains(b) && !occupied.ContainsKey(b)).ToArray())
             locks.Remove(b);
-        foreach(var b in required) locks[b]=owner;
+        foreach (var b in required) locks[b] = owner;
         return true;
     }
-    public void Report(string owner,IEnumerable<string> footprint)
+    public void Report(string owner, IEnumerable<string> footprint)
     {
-        var blocks=footprint.ToHashSet();
-        if(blocks.Any(b=>!Owns(owner,b)))
+        var blocks = footprint.ToHashSet();
+        if (blocks.Any(b => !Owns(owner, b)))
         {
             Conflicts++;
             throw new InvalidOperationException("Footprint outside movement authority");
         }
-        foreach(var b in occupied.Keys.Where(b=>occupied[b]==owner).ToArray()) occupied.Remove(b);
-        foreach(var b in blocks) occupied[b]=owner;
+        foreach (var b in occupied.Keys.Where(b => occupied[b] == owner).ToArray()) occupied.Remove(b);
+        foreach (var b in blocks) occupied[b] = owner;
     }
 }
 
-public record Message(string From,string To,string Text);
+public record Message(string From, string To, string Text);
 public sealed class MessageBus
 {
     public event Action<Message>? Sent;
-    public void Send(Message message)=>Sent?.Invoke(message);
+    public void Send(Message message) => Sent?.Invoke(message);
 }
 public interface IConversationProvider
 {
-    Task<string> Say(Personality profile,string situation,CancellationToken token=default);
+    Task<string> Say(Personality profile, string situation, CancellationToken token = default);
 }
 public sealed class LocalConversation : IConversationProvider
 {
-    public Task<string> Say(Personality profile,string situation,CancellationToken token=default)=>
-        Task.FromResult(profile.Style=="brief" ? $"{situation}. Aim: {profile.Goal}." : $"{situation}. Let's {profile.Goal}.");
+    public Task<string> Say(Personality profile, string situation, CancellationToken token = default) =>
+        Task.FromResult(profile.Style == "brief" ? $"{situation}. Aim: {profile.Goal}." : $"{situation}. Let's {profile.Goal}.");
 }
 public sealed class RemoteConversation : IConversationProvider
 {
-    static readonly HttpClient client=new(){Timeout=TimeSpan.FromSeconds(5)};
-    public async Task<string> Say(Personality profile,string situation,CancellationToken token=default)
+    static readonly HttpClient client = new() { Timeout = TimeSpan.FromSeconds(5) };
+    public async Task<string> Say(Personality profile, string situation, CancellationToken token = default)
     {
-        string? Env(string key)=>Environment.GetEnvironmentVariable("RAIL_CHAT_"+key);
-        if(Env("ENABLED")=="1" && Uri.TryCreate(Env("URL"),UriKind.Absolute,out var uri) &&
-            (uri.Scheme=="https" || uri.IsLoopback) && Env("MODEL") is string model)
+        string? Env(string key) => Environment.GetEnvironmentVariable("RAIL_CHAT_" + key);
+        if (Env("ENABLED") == "1" && Uri.TryCreate(Env("URL"), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == "https" || uri.IsLoopback) && Env("MODEL") is string model)
         {
             try
             {
-                using var request=new HttpRequestMessage(HttpMethod.Post,uri);
-                if(Env("KEY") is string key) request.Headers.Authorization=new("Bearer",key);
-                request.Content=JsonContent.Create(new {model,messages=new[]{new {role="user",
-                    content=$"One {profile.Style} railway observation, goal: {profile.Goal}. {situation}"}}});
-                using var response=await client.SendAsync(request,token);
+                using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+                if (Env("KEY") is string key) request.Headers.Authorization = new("Bearer", key);
+                request.Content = JsonContent.Create(new
+                {
+                    model,
+                    messages = new[]{new {role="user",
+                    content=$"One {profile.Style} railway observation, goal: {profile.Goal}. {situation}"}}
+                });
+                using var response = await client.SendAsync(request, token);
                 response.EnsureSuccessStatusCode();
-                using var doc=JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
                 return doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!;
             }
-            catch(Exception ex) when(ex is HttpRequestException or OperationCanceledException or JsonException
-                or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException) { }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException
+                or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
+            { }
         }
-        return await new LocalConversation().Say(profile,situation,token);
+        return await new LocalConversation().Say(profile, situation, token);
     }
 }
-public record Perception(double Remaining,double Speed,double Limit,double Grade,double PressureRatio,
-    double Water,double Fire,bool Clear,bool Coupling);
+public record Perception(double Remaining, double Speed, double Limit, double Grade, double PressureRatio,
+    double Water, double Fire, bool Clear, bool Coupling);
 
 public sealed class EngineAgent
 {
     readonly Random random;
     readonly IConversationProvider speech;
     readonly Stock engine;
-    public List<string> Memory { get; }=[];
-    public List<string> Highlights { get; }=[];
-    public string Mood { get; private set; }="steady";
-    public string Thought { get; private set; }="Awaiting the road";
+    public List<string> Memory { get; } = [];
+    public List<string> Highlights { get; } = [];
+    public string Mood { get; private set; } = "steady";
+    public string Thought { get; private set; } = "Awaiting the road";
     public int Index { get; private set; }
     public double Release { get; private set; }
-    public EngineAgent(Stock engine,MessageBus bus,int seed,IConversationProvider? speech=null)
+    public EngineAgent(Stock engine, MessageBus bus, int seed, IConversationProvider? speech = null)
     {
-        this.engine=engine;
-        random=new(seed);
-        this.speech=speech ?? (Environment.GetEnvironmentVariable("RAIL_CHAT_ENABLED")=="1" ?
+        this.engine = engine;
+        random = new(seed);
+        this.speech = speech ?? (Environment.GetEnvironmentVariable("RAIL_CHAT_ENABLED") == "1" ?
             new RemoteConversation() : new LocalConversation());
-        bus.Sent+=m=>{if(m.To==engine.Id) Memory.Add(Thought=$"{m.From}: {m.Text}");};
+        bus.Sent += m => { if (m.To == engine.Id) Memory.Add(Thought = $"{m.From}: {m.Text}"); };
     }
-    public bool Request(Dispatcher dispatcher,IEnumerable<string> route)=>dispatcher.Request(engine.Id,route);
-    public void Arrive(Step step,double now)
+    public bool Request(Dispatcher dispatcher, IEnumerable<string> route) => dispatcher.Request(engine.Id, route);
+    public void Arrive(Step step, double now)
     {
-        string note=$"{step.Target}: {step.Action}";
-        if(step.Action=="stop" && now>step.Due+10)
+        string note = $"{step.Target}: {step.Action}";
+        if (step.Action == "stop" && now > step.Due + 10)
         {
-            Mood=engine.Personality.Traits.Contains("punctual") ? "fussy" : "concerned";
-            Highlights.Add($"{step.Target} late by {now-step.Due:F0}s");
+            Mood = engine.Personality.Traits.Contains("punctual") ? "fussy" : "concerned";
+            Highlights.Add($"{step.Target} late by {now - step.Due:F0}s");
         }
-        if(step.Action!="stop") Highlights.Add(note);
+        if (step.Action != "stop") Highlights.Add(note);
         Memory.Add($"{now:F1}s {note}");
-        _=Speak(note+(random.Next(2)==0 ? " — road checked" : " — crew ready"),Index);
-        Release=Math.Max(now,step.Due)+step.Dwell;
+        _ = Speak(note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Index);
+        Release = Math.Max(now, step.Due) + step.Dwell;
         Index++;
     }
-    async Task Speak(string note,int index)
+    async Task Speak(string note, int index)
     {
-        var line=await speech.Say(engine.Personality,note);
-        if(Index<=index+1) Thought=line;
+        var line = await speech.Say(engine.Personality, note);
+        if (Index <= index + 1) Thought = line;
     }
     public Controls Plan(Perception p)
     {
-        double target=Math.Min(p.Limit*(Mood=="fussy" ? .99 : .94),Math.Sqrt(.95*p.Remaining));
-        target=Math.Min(target,.12+p.Remaining*.45);
-        if(p.Coupling && p.Remaining<6) target=Math.Min(target,.48);
-        if(!p.Clear) target=0;
-        double error=target-p.Speed;
-        double demand=target==0 ? 0 : Math.Clamp(error*.68+.07+p.Grade*10,0,1);
-        double brake=target==0 ? 1 : Math.Clamp(-error*1.8,0,1);
-        double aim=p.PressureRatio<.8 ? .95 : p.Clear ? .72 : .3;
-        return new(demand,Math.Clamp(.77-.032*p.Speed,.24,.75),brake,
-            Math.Clamp(.2+(aim-p.Fire)*2,0,.65),p.Water<1650);
+        double target = Math.Min(p.Limit * (Mood == "fussy" ? .99 : .94), Math.Sqrt(.95 * p.Remaining));
+        target = Math.Min(target, .12 + p.Remaining * .45);
+        if (p.Coupling && p.Remaining < 6) target = Math.Min(target, .48);
+        if (!p.Clear) target = 0;
+        double error = target - p.Speed;
+        double demand = target == 0 ? 0 : Math.Clamp(error * .68 + .07 + p.Grade * 10, 0, 1);
+        double brake = target == 0 ? 1 : Math.Clamp(-error * 1.8, 0, 1);
+        double aim = p.PressureRatio < .8 ? .95 : p.Clear ? .72 : .3;
+        return new(demand, Math.Clamp(.77 - .032 * p.Speed, .24, .75), brake,
+            Math.Clamp(.2 + (aim - p.Fire) * 2, 0, .65), p.Water < 1650);
     }
 }

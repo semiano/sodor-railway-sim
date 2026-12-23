@@ -1,139 +1,141 @@
 namespace SodorSim.Core;
 
-public record Arrival(string Station,double Time,int Due);
-public record Vehicle(Stock Stock,Pose Pose,bool Moving);
+public record Arrival(string Station, double Time, int Due);
+public record Vehicle(Stock Stock, Pose Pose, bool Moving);
 
 public sealed class Simulation
 {
-    public const double Dt=.05;
+    public const double Dt = .05;
     public Railway Data { get; }
     public EngineAgent Agent { get; }
-    public Dispatcher Dispatcher { get; }=new();
-    public MessageBus Bus { get; }=new();
+    public Dispatcher Dispatcher { get; } = new();
+    public MessageBus Bus { get; } = new();
     public Consist Train { get; }
     public SteamPlant Steam { get; }
     public Controls Crew { get; private set; }
     public long Ticks { get; private set; }
-    public double Time=>Ticks*Dt;
+    public double Time => Ticks * Dt;
     public double Distance { get; private set; }
     public double WheelTravel { get; private set; }
-    public List<Arrival> Stops { get; }=[];
-    public Step? Current=>Data.Schedule.Steps.ElementAtOrDefault(Agent.Index);
-    public bool Finished=>Current==null;
-    public Pose EnginePose=>path.Sample(Distance);
-    public int Direction { get; private set; }=1;
-    public IEnumerable<Vehicle> Vehicles=>parked.Values.Select(p=>new Vehicle(p.Stock,p.Path.Sample(p.S),false))
-        .Concat(Train.Offsets().Select(o=>new Vehicle(o.vehicle,path.Sample(Distance+o.offset),true)));
-    readonly Dictionary<string,(Stock Stock,RailPath Path,double S)> parked=new();
+    public List<Arrival> Stops { get; } = [];
+    public Step? Current => Data.Schedule.Steps.ElementAtOrDefault(Agent.Index);
+    public bool Finished => Current == null;
+    public Pose EnginePose => path.Sample(Distance);
+    public int Direction { get; private set; } = 1;
+    public IEnumerable<Vehicle> Vehicles => parked.Values.Select(p => new Vehicle(p.Stock, p.Path.Sample(p.S), false))
+        .Concat(Train.Offsets().Select(o => new Vehicle(o.vehicle, path.Sample(Distance + o.offset), true)));
+    readonly Dictionary<string, (Stock Stock, RailPath Path, double S)> parked = new();
     readonly Stock engine;
     RailPath path;
-    int granted=-1;
+    int granted = -1;
     double fraction;
-    public Simulation(Railway data,int seed=73)
+    public Simulation(Railway data, int seed = 73)
     {
-        Data=data;
-        var plan=data.Schedule;
-        engine=data.Roster[plan.Engine];
-        Agent=new(engine,Bus,seed);
-        Steam=new(engine);
-        Train=new(engine,plan.Coaches.Select(id=>data.Roster[id]));
-        path=data.Paths[plan.Steps[0].Path];
-        Distance=path.At[plan.Steps[0].Target];
-        var pickup=plan.Steps.Single(s=>s.Action=="couple");
-        var siding=data.Paths[pickup.Path];
-        double start=siding.At[pickup.Target]+engine.Length/2;
-        foreach(string id in plan.Trucks)
+        Data = data;
+        var plan = data.Schedule;
+        engine = data.Roster[plan.Engine];
+        Agent = new(engine, Bus, seed);
+        Steam = new(engine);
+        Train = new(engine, plan.Coaches.Select(id => data.Roster[id]));
+        path = data.Paths[plan.Steps[0].Path];
+        Distance = path.At[plan.Steps[0].Target];
+        var pickup = plan.Steps.Single(s => s.Action == "couple");
+        var siding = data.Paths[pickup.Path];
+        double start = siding.At[pickup.Target] + engine.Length / 2;
+        foreach (string id in plan.Trucks)
         {
-            var truck=data.Roster[id];
-            parked.Add(id,(truck,siding,start+truck.Length/2));
-            start+=truck.Length;
+            var truck = data.Roster[id];
+            parked.Add(id, (truck, siding, start + truck.Length / 2));
+            start += truck.Length;
         }
-        Bus.Send(new("Control",engine.Id,"Morning local, then the stone wagons"));
-        Agent.Request(Dispatcher,Footprint());
-        Dispatcher.Report(engine.Id,Footprint());
+        Bus.Send(new("Control", engine.Id, "Morning local, then the stone wagons"));
+        Agent.Request(Dispatcher, Footprint());
+        Dispatcher.Report(engine.Id, Footprint());
     }
     IEnumerable<string> Footprint()
     {
-        foreach(var (v,p,s) in parked.Values)
-            foreach(string b in p.Locks(s-v.Length/2,s+v.Length/2)) yield return b;
-        foreach(var (v,offset) in Train.Offsets())
-            foreach(string b in path.Locks(Distance+offset-v.Length/2,Distance+offset+v.Length/2)) yield return b;
+        foreach (var (v, p, s) in parked.Values)
+            foreach (string b in p.Locks(s - v.Length / 2, s + v.Length / 2)) yield return b;
+        foreach (var (v, offset) in Train.Offsets())
+            foreach (string b in path.Locks(Distance + offset - v.Length / 2, Distance + offset + v.Length / 2)) yield return b;
     }
-    public void Advance(double seconds,double rate=1)
+    public void Advance(double seconds, double rate = 1)
     {
-        fraction+=seconds*rate;
-        while(fraction>=Dt) { Tick(); fraction-=Dt; }
+        fraction += seconds * rate;
+        while (fraction >= Dt) { Tick(); fraction -= Dt; }
     }
     public void Tick()
     {
         Ticks++;
-        if(Current is not Step step || Time<Agent.Release)
+        if (Current is not Step step || (Ticks - 1) * Dt < Agent.Release)
         {
             Idle();
             return;
         }
-        var next=Data.Paths[step.Path];
-        if(next!=path)
+        var next = Data.Paths[step.Path];
+        if (next != path)
         {
-            string joint=Data.Schedule.Steps[Agent.Index-1].Target;
-            if(Train.Speed!=0 || path.At[joint]!=Distance) throw new InvalidOperationException("Disconnected path");
-            Distance=next.At[joint];
-            path=next;
+            string joint = Data.Schedule.Steps[Agent.Index - 1].Target;
+            if (Train.Speed != 0 || path.At[joint] != Distance) throw new InvalidOperationException("Disconnected path");
+            Distance = next.At[joint];
+            path = next;
         }
-        double target=path.At[step.Target], remaining=Math.Abs(target-Distance);
-        if(granted!=Agent.Index)
+        double target = path.At[step.Target], remaining = Math.Abs(target - Distance);
+        if (granted != Agent.Index)
         {
-            Direction=target>=Distance ? 1 : -1;
-            double reach=Train.Vehicles.Sum(v=>v.Length);
-            var route=path.Locks(Math.Min(Distance,target)-reach,Math.Max(Distance,target)+reach);
-            if(!Agent.Request(Dispatcher,route.Concat(Footprint()))) { Idle(); return; }
-            granted=Agent.Index;
+            Direction = target >= Distance ? 1 : -1;
+            double coupled = Train.Vehicles.Skip(1).Sum(v => v.Length);
+            double rear = engine.Length / 2 + (Train.Pushing ? 0 : coupled);
+            double front = engine.Length / 2 + (Train.Pushing ? coupled : 0);
+            var route = path.Locks(Math.Min(Distance, target) - rear, Math.Max(Distance, target) + front);
+            if (!Agent.Request(Dispatcher, route.Concat(Footprint()))) { Idle(); return; }
+            granted = Agent.Index;
         }
-        var pose=EnginePose;
-        double limit=pose.Limit;
-        foreach(var e in path.Between(Distance,target))
+        var pose = EnginePose;
+        double limit = pose.Limit;
+        foreach (var e in path.Between(Distance, target))
         {
-            double ahead=Math.Max(0,Direction>0 ? path.At[e.From]-Distance : Distance-path.At[e.To]);
-            limit=Math.Min(limit,Math.Sqrt(e.Limit*e.Limit+.9*ahead));
+            double ahead = Math.Max(0, Direction > 0 ? path.At[e.From] - Distance : Distance - path.At[e.To]);
+            limit = Math.Min(limit, Math.Sqrt(e.Limit * e.Limit + .9 * ahead));
         }
-        if(step.Action=="couple") limit=Math.Min(limit,Math.Sqrt(.2+.75*Math.Max(0,remaining-6)));
-        Crew=Agent.Plan(new(remaining,Train.Speed,limit,pose.Grade*Direction,Steam.Pressure/engine.Pressure,
-            Steam.Water,Steam.Fire,true,step.Action=="couple"));
-        double travel=Train.Advance(pose,Direction,Crew,Steam,Dt);
-        WheelTravel+=Direction*Math.Min(remaining,travel);
-        Distance+=Direction*Math.Min(remaining,travel);
-        if(remaining<=travel)
+        if (step.Action == "couple") limit = Math.Min(limit, Math.Sqrt(.2 + .75 * Math.Max(0, remaining - 6)));
+        Crew = Agent.Plan(new(remaining, Train.Speed, limit, pose.Grade * Direction, Steam.Pressure / engine.Pressure,
+            Steam.Water, Steam.Fire, true, step.Action == "couple"));
+        double travel = Train.Advance(pose, Direction, Crew, Steam, Dt);
+        WheelTravel += Direction * Math.Min(remaining, travel);
+        Distance += Direction * Math.Min(remaining, travel);
+        if (remaining <= travel)
         {
-            if(Train.Speed>.65) throw new InvalidOperationException($"Overrun: {step.Target} {Train.Speed}");
-            Distance=target;
+            if (Train.Speed > .65) throw new InvalidOperationException($"Overrun: {step.Target} {Train.Speed}");
+            Distance = target;
             Train.Hold();
-            switch(step.Action)
+            switch (step.Action)
             {
-                case "stop": Stops.Add(new(step.Target,Time,step.Due)); break;
+                case "stop": Stops.Add(new(step.Target, Time, step.Due)); break;
                 case "drop":
                 case "detach":
-                    foreach(var (v,offset) in Train.Offsets().Skip(1)) parked.Add(v.Id,(v,path,Distance+offset));
+                    foreach (var (v, offset) in Train.Offsets().Skip(1)) parked.Add(v.Id, (v, path, Distance + offset));
                     Train.Uncouple();
                     break;
                 case "couple":
-                    double end=Distance+engine.Length/2;
-                    foreach(var id in Data.Schedule.Trucks)
+                    double end = Distance + engine.Length / 2;
+                    foreach (var id in Data.Schedule.Trucks)
                     {
-                        var p=parked[id];
-                        if(p.Path!=path || Math.Abs(p.S-p.Stock.Length/2-end)>.01) throw new InvalidOperationException("Coupler gap");
-                        end+=p.Stock.Length;
+                        var p = parked[id];
+                        if (p.Path != path || Math.Abs(p.S - p.Stock.Length / 2 - end) > .01) throw new InvalidOperationException("Coupler gap");
+                        end += p.Stock.Length;
                         parked.Remove(id);
                     }
-                    Train.Couple(Data.Schedule.Trucks.Select(id=>Data.Roster[id]));
+                    Train.Couple(Data.Schedule.Trucks.Select(id => Data.Roster[id]));
                     break;
             }
-            Agent.Arrive(step,Time);
+            Agent.Arrive(step, Time);
         }
-        Dispatcher.Report(engine.Id,Footprint());
+        Dispatcher.Report(engine.Id, Footprint());
     }
     void Idle()
     {
-        Crew=Agent.Plan(new(0,0,0,0,Steam.Pressure/engine.Pressure,Steam.Water,Steam.Fire,false,false));
-        Steam.Advance(Crew,0,Dt);
+        Crew = Agent.Plan(new(0, 0, 0, 0, Steam.Pressure / engine.Pressure, Steam.Water, Steam.Fire, false, false));
+        Steam.Advance(Crew, 0, Dt);
     }
 }

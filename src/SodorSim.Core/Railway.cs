@@ -8,65 +8,65 @@ public record Stock(string Id, string Name, string Prototype, Personality Person
     double Cylinder, double Stroke, double Wheel, double Pressure);
 public record Location(string Id, double X, double Y, double Z, bool Station, string Provenance, string Confidence)
 {
-    public Point Position => new(X,Y,Z);
+    public Point Position => new(X, Y, Z);
 }
 public record Link(string From, string To, double Limit, double[][]? Via, string Provenance, string Confidence);
 public record Gauge(double Metres, string Provenance, string Confidence);
 public record Route(Location[] Nodes, Link[] Edges, Gauge Gauge, string Provenance, string Confidence);
 public record Step(string Duty, string Path, string Target, int Due, int Dwell, string Action, string Provenance, string Confidence);
-public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string,string[]> Paths, Step[] Steps);
+public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string, string[]> Paths, Step[] Steps);
 public record Asset(string? Model, string? Texture, string Provenance);
-public record Manifest(Dictionary<string,Asset> Assets);
+public record Manifest(Dictionary<string, Asset> Assets);
 
 public sealed class Railway
 {
-    public Dictionary<string,Stock> Roster { get; }
+    public Dictionary<string, Stock> Roster { get; }
     public Schedule Schedule { get; }
     public Route Route { get; }
     public Edge[] Edges { get; }
-    public Dictionary<string,RailPath> Paths { get; }
-    public Dictionary<string,Asset> Assets { get; } = new();
-    public Railway(string? root = null)
+    public Dictionary<string, RailPath> Paths { get; }
+    public Dictionary<string, Asset> Assets { get; } = new();
+    public Railway(string? root = null, string routeId = "ffarquhar_branch", string timetableId = "timetable")
     {
         root ??= AppContext.BaseDirectory;
-        T Read<T>(string file) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(root,file)),
+        T Read<T>(string file) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(root, file)),
             new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidDataException(file);
-        Roster = Read<Stock[]>("data/roster.json").ToDictionary(s=>s.Id);
-        Schedule = Read<Schedule>("data/timetable.json");
-        Route = Read<Route>("data/routes/ffarquhar_branch.json");
-        var nodes = Route.Nodes.ToDictionary(n=>n.Id);
-        Edges = Route.Edges.Select(e=>new Edge(e,nodes[e.From].Position,nodes[e.To].Position)).ToArray();
-        Paths = Schedule.Paths.ToDictionary(p=>p.Key,p=>new RailPath(p.Value.Zip(p.Value.Skip(1),
-            (a,b)=>Edges.Single(e=>e.From==a && e.To==b)).ToArray()));
+        Roster = Read<Stock[]>("data/roster.json").ToDictionary(s => s.Id);
+        Schedule = Read<Schedule>($"data/{timetableId}.json");
+        Route = Read<Route>($"data/routes/{routeId}.json");
+        var nodes = Route.Nodes.ToDictionary(n => n.Id);
+        Edges = Route.Edges.Select(e => new Edge(e, nodes[e.From].Position, nodes[e.To].Position)).ToArray();
+        Paths = Schedule.Paths.ToDictionary(p => p.Key, p => new RailPath(p.Value.Zip(p.Value.Skip(1),
+            (a, b) => Edges.Single(e => e.From == a && e.To == b)).ToArray()));
         foreach (var step in Schedule.Steps) _ = Paths[step.Path].At[step.Target];
         const string manifest = "data_packs/manifest.json";
-        if (!File.Exists(Path.Combine(root,manifest))) return;
+        if (!File.Exists(Path.Combine(root, manifest))) return;
         try
         {
-            foreach (var (id,asset) in Read<Manifest>(manifest).Assets ?? [])
+            foreach (var (id, asset) in Read<Manifest>(manifest).Assets ?? [])
             {
                 if (!Roster.ContainsKey(id) || asset is null) continue;
                 string? Resolve(string? path, params string[] types)
                 {
                     if (string.IsNullOrEmpty(path) || path.Contains(':') || Path.IsPathRooted(path)
-                        || path.Split('/','\\').Contains("..") || !types.Contains(Path.GetExtension(path).ToLowerInvariant())) return null;
-                    var file = Path.Combine(root,"data_packs",path);
+                        || path.Split('/', '\\').Contains("..") || !types.Contains(Path.GetExtension(path).ToLowerInvariant())) return null;
+                    var file = Path.Combine(root, "data_packs", path);
                     return File.Exists(file) ? Path.GetFullPath(file) : null;
                 }
-                Assets[id] = asset with { Model=Resolve(asset.Model,".glb"), Texture=Resolve(asset.Texture,".png") };
+                Assets[id] = asset with { Model = Resolve(asset.Model, ".glb"), Texture = Resolve(asset.Texture, ".png") };
             }
         }
         catch (JsonException) { /* Optional art never blocks a service. */ }
     }
 }
 
-public readonly record struct Point(double X,double Y,double Z)
+public readonly record struct Point(double X, double Y, double Z)
 {
-    public static Point operator +(Point a,Point b)=>new(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
-    public static Point operator -(Point a,Point b)=>new(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
-    public static Point operator *(Point a,double n)=>new(a.X*n,a.Y*n,a.Z*n);
-    public double Length => Math.Sqrt(X*X+Y*Y+Z*Z);
-    public static Point Mix(Point a,Point b,double t)=>a+(b-a)*t;
+    public static Point operator +(Point a, Point b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    public static Point operator -(Point a, Point b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    public static Point operator *(Point a, double n) => new(a.X * n, a.Y * n, a.Z * n);
+    public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
+    public static Point Mix(Point a, Point b, double t) => a + (b - a) * t;
 }
 public readonly record struct Pose(Point Position, double Yaw, double Grade, double Curvature, double Limit);
 
@@ -74,68 +74,68 @@ public sealed class Edge
 {
     public string From { get; }
     public string To { get; }
-    public string Block => From+":"+To;
+    public string Block => From + ":" + To;
     public double Limit { get; }
     public double Length => metres[^1];
     readonly Point[] points;
     readonly double[] metres, angles;
-    public Edge(Link link,Point start,Point end)
+    public Edge(Link link, Point start, Point end)
     {
-        From=link.From; To=link.To; Limit=link.Limit;
-        var controls = new List<Point>{start};
+        From = link.From; To = link.To; Limit = link.Limit;
+        var controls = new List<Point> { start };
         foreach (var v in link.Via ?? [])
-            controls.Add(new(v[0],start.Y+(end.Y-start.Y)*(v[0]-start.X)/(end.X-start.X),v[1]));
+            controls.Add(new(v[0], start.Y + (end.Y - start.Y) * (v[0] - start.X) / (end.X - start.X), v[1]));
         controls.Add(end);
-        var samples = new List<Point>{start};
-        for(int i=1;i<controls.Count-1;i++)
+        var samples = new List<Point> { start };
+        for (int i = 1; i < controls.Count - 1; i++)
         {
-            var c=controls[i];
-            var a=Point.Mix(c,controls[i-1],.45);
-            var b=Point.Mix(c,controls[i+1],.45);
-            for(int j=0;j<=40;j++)
+            var c = controls[i];
+            var a = Point.Mix(c, controls[i - 1], .45);
+            var b = Point.Mix(c, controls[i + 1], .45);
+            for (int j = 0; j <= 40; j++)
             {
-                double t=j/40d;
-                samples.Add(Point.Mix(Point.Mix(a,c,t),Point.Mix(c,b,t),t));
+                double t = j / 40d;
+                samples.Add(Point.Mix(Point.Mix(a, c, t), Point.Mix(c, b, t), t));
             }
         }
         samples.Add(end);
-        points=samples.ToArray();
-        metres=new double[points.Length];
-        angles=new double[points.Length];
-        for(int i=1;i<points.Length;i++)
+        points = samples.ToArray();
+        metres = new double[points.Length];
+        angles = new double[points.Length];
+        for (int i = 1; i < points.Length; i++)
         {
-            var d=points[i]-points[i-1];
-            metres[i]=metres[i-1]+d.Length;
-            angles[i]=Math.Atan2(d.Z,d.X);
+            var d = points[i] - points[i - 1];
+            metres[i] = metres[i - 1] + d.Length;
+            angles[i] = Math.Atan2(d.Z, d.X);
         }
-        angles[0]=angles[1];
+        angles[0] = angles[1];
     }
     public Pose Sample(double s)
     {
-        int i=Array.BinarySearch(metres,s);
-        i=Math.Clamp(i<0 ? ~i : i,1,points.Length-1);
-        double ds=metres[i]-metres[i-1], t=(s-metres[i-1])/ds;
-        return new(Point.Mix(points[i-1],points[i],t),angles[i],(points[i].Y-points[i-1].Y)/ds,
-            Math.Abs(angles[i]-angles[i-1])/ds,Limit);
+        int i = Array.BinarySearch(metres, s);
+        i = Math.Clamp(i < 0 ? ~i : i, 1, points.Length - 1);
+        double ds = metres[i] - metres[i - 1], t = (s - metres[i - 1]) / ds;
+        return new(Point.Mix(points[i - 1], points[i], t), angles[i], (points[i].Y - points[i - 1].Y) / ds,
+            Math.Abs(angles[i] - angles[i - 1]) / ds, Limit);
     }
 }
 
 public sealed class RailPath
 {
-    public Dictionary<string,double> At { get; }=new();
+    public Dictionary<string, double> At { get; } = new();
     public Edge[] Edges { get; }
     public RailPath(Edge[] edges)
     {
-        Edges=edges;
-        At[edges[0].From]=0;
-        foreach(var e in edges) At[e.To]=At[e.From]+e.Length;
+        Edges = edges;
+        At[edges[0].From] = 0;
+        foreach (var e in edges) At[e.To] = At[e.From] + e.Length;
     }
     public Pose Sample(double s)
     {
-        foreach(var e in Edges)
-            if(s<=At[e.To]) return e.Sample(s-At[e.From]);
-        return Edges[^1].Sample(s-At[Edges[^1].From]);
+        foreach (var e in Edges)
+            if (s <= At[e.To]) return e.Sample(s - At[e.From]);
+        return Edges[^1].Sample(s - At[Edges[^1].From]);
     }
-    public IEnumerable<Edge> Between(double a,double b)=>Edges.Where(e=>At[e.From]<=Math.Max(a,b) && At[e.To]>=Math.Min(a,b));
-    public IEnumerable<string> Locks(double a,double b)=>Between(a,b).SelectMany(e=>new[]{e.Block,e.From,e.To});
+    public IEnumerable<Edge> Between(double a, double b) => Edges.Where(e => At[e.From] <= Math.Max(a, b) && At[e.To] >= Math.Min(a, b));
+    public IEnumerable<string> Locks(double a, double b) => Between(a, b).SelectMany(e => new[] { e.Block, e.From, e.To });
 }
