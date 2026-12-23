@@ -10,7 +10,7 @@
 <body>
   <header><b><span>▰</span> BRANCHWORKS</b><div id="status" role="status">Connecting</div></header>
   <main>
-    <section class="heading"><div><small>ISLAND OF SODOR &nbsp; / &nbsp; OPERATIONS</small>
+    <section class="heading"><div><small>ISLAND OF SODOR &nbsp; / &nbsp; CONTROL ROOM</small>
       <h1>Ffarquhar branch</h1></div>
       <div class="clock"><small>SIMULATION TIME</small><strong id="clock">--:--:--</strong></div>
     </section>
@@ -20,6 +20,11 @@
       <div class="legend"><span>Track</span><span>Occupied</span><span>Engine</span><span>Coaches</span><span>Wagons</span><span>Road / bus</span></div>
     </section>
     <div class="columns">
+      <section class="desk"><div class="bar"><h2>Broadcast desk</h2><small id="plan"></small></div>
+        <article><b>Energy</b><meter id="energy" min="0" max="1"></meter><span id="mode"></span></article>
+        <article><b>Writing &amp; speech</b>Today <span id="budget"></span></article>
+      </section>
+      <section><div class="bar"><h2>Director’s log</h2><small>SHOT / REASON</small></div><ol id="decisions"></ol></section>
       <section><div class="bar"><h2>On duty</h2><small id="count"></small></div><div id="engines"></div></section>
       <section><div class="bar"><h2>Controller’s job board</h2><small id="queue"></small></div>
         <div id="jobs"></div></section>

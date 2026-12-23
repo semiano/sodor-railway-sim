@@ -84,6 +84,7 @@ public sealed class LocalConversation : IConversationProvider
     public Task<string> Say(Personality profile, string situation, CancellationToken token = default) =>
         Task.FromResult(profile.Style switch
         {
+            "broadcast" => $"{situation}. {profile.Goal}",
             "quick questions" when situation.Contains("late") => $"{situation}. Is that clock racing us again?",
             "quick questions" => $"{situation}. Ready to beat the clock?",
             "short puzzles" => $"{situation}. Did I count every parcel this time?",

@@ -52,3 +52,14 @@ article span:last-child { margin-left:auto;color:#396a61;font-variant-numeric:ta
 #stock { display:grid;grid-template-columns:1fr 1fr }
 #stock article { padding:5px 15px }
 canvas { height:210px }
+body { background:#efe9da; color:#132f31 }
+header { border-bottom:4px solid #cf9e55; padding-block:12px }
+h1,h2 { font-family:Georgia,serif; letter-spacing:-.025em }
+.columns section,.map { border-radius:5px; box-shadow:0 2px 4px #102f3110 }
+.bar { background:#183b3d; color:#ffe5ad }
+.bar small { color:#d5eae3 }
+.desk { border-left:5px solid #cf9e55 !important }
+#decisions { height:90px }
+#decisions li { text-transform:capitalize }
+meter { width:36%; height:20px; accent-color:#168479 }
+#budget { font:600 17px Consolas,monospace }

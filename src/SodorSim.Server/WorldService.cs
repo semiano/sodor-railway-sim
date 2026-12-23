@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Threading.Channels;
+using System.Text.Json;
 using SodorSim.Core;
 
 namespace SodorSim.Server;
@@ -32,8 +33,34 @@ public sealed class WorldService : BackgroundService
 
         """);
 
-    public WorldService(IConfiguration config)
+    readonly Director director = new();
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Studio studio;
+    readonly Ledger ledger;
+    readonly ConcurrentQueue<Broadcast> log = new();
+    readonly Booth booth = new();
+    readonly Queue<string> memory = new();
+    volatile Broadcast? plan;
+    long sequence;
+    Task<Commentary>? pending;
+    double holdUntil;
+    CancellationTokenSource? session;
+    int Viewers => clients.Values.Count(c => c.Watching);
+    public object Control => new { plan, decisions = log.Reverse(), viewers = Viewers, booth.Energy,
+        budget = ledger.Read(), limit = Ledger.Limit, configured = studio.Enabled };
+    public string BroadcastMetrics => FormattableString.Invariant($"""
+        sodor_broadcast_viewers {Viewers}
+        sodor_broadcast_energy {booth.Energy:F3}
+        sodor_broadcast_spend_usd {ledger.Read().Spent:F7}
+        sodor_broadcast_budget_reached {(ledger.Read().Reached ? 1 : 0)}
+        sodor_broadcast_lines_total {sequence}
+
+        """);
+
+    public WorldService(IConfiguration config, Studio studio, Ledger ledger)
     {
+        this.studio = studio;
+        this.ledger = ledger;
         rate = config.GetValue("SODOR_TIME_SCALE", 1d);
         int hz = config.GetValue("SODOR_SNAPSHOT_HZ", 10);
         int max = config.GetValue("SODOR_MAX_CLIENTS", 16);
@@ -55,7 +82,85 @@ public sealed class WorldService : BackgroundService
         if (settings.Paused.HasValue) paused = settings.Paused.Value;
     }
     double Scale => paused ? 0 : Volatile.Read(ref rate);
-    Frame Capture() => new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, Snapshot.Capture(sim, Scale)));
+    Frame Capture()
+    {
+        var state = Snapshot.Capture(sim, Scale);
+        double now = clock.Elapsed.TotalSeconds;
+        var current = plan != null && (pending != null || now < holdUntil) ? plan : director.Direct(state, now);
+        if (current != plan)
+        {
+            plan = current;
+            log.Enqueue(current);
+            if (log.Count > 20) log.TryDequeue(out _);
+            Console.WriteLine($"Director {current.Sequence}: {current.Layout} {string.Join(", ", current.Slots.Select(x => x.Target + ": " + x.Reason))}");
+            var bytes = Protocol.Encode("broadcast", sim.Ticks, current);
+            foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
+        }
+        var visible = current.Slots.Select(s => state.Vehicles.First(v => v.Id == s.Target)).ToArray();
+        bool watching = Viewers > 0 && !paused;
+        if (!watching)
+        {
+            session?.Cancel();
+            session?.Dispose();
+            session = null;
+            booth.Poll(now, false, []);
+        }
+        if (pending is { IsCompleted: true })
+        {
+            if (session != null && pending.IsCompletedSuccessfully)
+            {
+                var line = pending.Result;
+                memory.Enqueue(line.Text);
+                holdUntil = now + line.Duration;
+                if (memory.Count > 6) memory.Dequeue();
+                booth.Finish(now, line.Duration);
+                var bytes = Protocol.Encode("commentary", sim.Ticks, line);
+                foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
+            }
+            pending = null;
+        }
+        if (watching && pending == null)
+        {
+            session ??= new();
+            var events = state.Events.Where(e => state.SimTime - e.Tick * Simulation.Dt < 10 &&
+                Director.Heat(e.Kind) > 0 && visible.Any(v => e.Text.Contains(v.Name))).ToArray();
+            if (booth.Poll(now, true, events) is Cue cue)
+            {
+                var token = session.Token;
+                var id = ++sequence;
+                pending = Task.Run(() => Produce(id, cue, visible, events, token));
+            }
+        }
+        return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
+    }
+
+    async Task<Commentary> Produce(long id, Cue cue, VehicleState[] visible, RailEvent[] events, CancellationToken token)
+    {
+        try
+        {
+            if (studio.Enabled && !ledger.Read().Reached)
+            {
+                var role = studio.Roles[cue.Speaker];
+                var context = JsonSerializer.Serialize(new
+                {
+                    onScreen = visible.Select(v => new { v.Name, job = v.Duty?.Name, action = v.Duty?.Action,
+                        place = RailwayLanguage.Place(v.Duty?.Target ?? ""), speedMps = Math.Round(v.Speed, 1),
+                        thought = cue.Speaker == "narrator" && !memory.Any(m => m.Contains(v.Name)) ? v.Thought : null }),
+                    events, recentLines = memory
+                });
+                var text = await studio.Write(role, context, cue.Words, token);
+                if (text != null && !memory.Contains(text) && !token.IsCancellationRequested)
+                {
+                    var clip = await studio.Speak(role, text, token);
+                    if (clip != null) return new(id, cue.Speaker, text, $"/api/audio/{clip.Value.Id}.mp3",
+                        clip.Value.Bytes.Length / 16000d, cue.Priority);
+                }
+            }
+        }
+        catch (Exception) { Console.WriteLine("Commentary unavailable; using captions."); }
+        var fallback = Booth.Offline(cue, visible[0]);
+        return new(id, cue.Speaker, fallback, null, Math.Max(3, fallback.Length / 14d), cue.Priority);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -104,7 +209,7 @@ public sealed class WorldService : BackgroundService
             var frame = Latest;
             var hello = Protocol.Encode("hello", frame.Tick, new { sessionId = id, frame.SimTime, tickRate = 1 / Simulation.Dt });
             var sender = box.Send(socket, hello, Map, stop.Token);
-            var reader = Receive(socket, stop.Token);
+            var reader = Receive(socket, box, stop.Token);
             await Task.WhenAny(reader, sender);
             stop.Cancel();
             await Task.WhenAll(reader, sender);
@@ -118,16 +223,29 @@ public sealed class WorldService : BackgroundService
             slots.Release();
         }
     }
-    static async Task Receive(WebSocket socket, CancellationToken stop)
+    async Task Receive(WebSocket socket, Outbox box, CancellationToken stop)
     {
         var buffer = new byte[1024];
-        while ((await socket.ReceiveAsync(buffer, stop)).MessageType != WebSocketMessageType.Close) { }
+        while (true)
+        {
+            var msg = await socket.ReceiveAsync(buffer, stop);
+            if (msg.MessageType == WebSocketMessageType.Close) break;
+            if (!msg.EndOfMessage || msg.MessageType != WebSocketMessageType.Text) continue;
+            string mode = System.Text.Encoding.UTF8.GetString(buffer, 0, msg.Count);
+            if (mode == "free") box.Watching = false;
+            if (mode == "broadcast" && !box.Watching)
+            {
+                box.Watching = true;
+                if (plan != null) box.Publish(Protocol.Encode("broadcast", Latest.Tick, plan), false);
+            }
+        }
     }
 }
 
 // Only the socket writer awaits I/O. Events and replaceable snapshots have separate budgets.
 sealed class Outbox
 {
+    public volatile bool Watching;
     readonly Channel<bool> wake = Channel.CreateBounded<bool>(1);
     readonly Channel<byte[]> events = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(32)
         { FullMode = BoundedChannelFullMode.DropOldest });

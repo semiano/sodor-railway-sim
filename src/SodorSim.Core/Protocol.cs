@@ -15,7 +15,7 @@ public record World(Route Route, Schedule Schedule, Stock[] Roster, Block[] Bloc
     }
 }
 
-public record SteamState(double Pressure, double Water, double Fire, double Regulator, double Cutoff, double ExhaustRate, double Tank, double Coal);
+public record SteamState(double Pressure, double Water, double Fire, double Regulator, double Cutoff, double ExhaustRate, double Tank, double Coal, double Vent, bool Inject);
 public record GateState(string Id, string? Owner, bool Closed);
 public record DutyState(int Step, string Name, string Action, string Target, string? NextStop, double Lateness);
 public record VehicleState(string Id, string Name, string Edge, double Offset, Point Position, double Heading,
@@ -32,7 +32,7 @@ public record Snapshot(double SimTime, double TimeScale, int Direction, double W
         {
             var duty = e.Current is Step step ? new DutyState(e.Agent.Index, step.Duty, step.Action, step.Target, e.NextStop, 0) : null;
             var steam = e.Steam is SteamPlant p ? new SteamState(p.Pressure, p.Water, p.Fire, e.Crew.Regulator,
-                e.Crew.Cutoff, p.Exhaust, p.Tank, p.Coal) : null;
+                e.Crew.Cutoff, p.Exhaust, p.Tank, p.Coal, p.Vent, e.Crew.Inject) : null;
             return e.Vehicles.Select(v => new VehicleState(v.Stock.Id, v.Stock.Name, v.Edge, v.Offset,
                 v.Pose.Position, v.Pose.Yaw, v.Pose.Grade, v.Moving ? e.Train.Speed : 0,
                 v.Moving ? e.Stock.Id : null, v.Stock == e.Stock ? steam : null, v.Moving ? duty : null,
@@ -56,7 +56,7 @@ public record DepotState(string Id, int Stock, int Capacity, int Delivered);
 
 public static class Protocol
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static byte[] Encode<T>(string type, long tick, T data) =>
         JsonSerializer.SerializeToUtf8Bytes(new Envelope<T>(Version, type, tick, data), Json);

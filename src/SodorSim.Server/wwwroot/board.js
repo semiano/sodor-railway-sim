@@ -115,7 +115,7 @@ function connect() {
   };
   socket.onmessage = ({data}) => {
     const frame = JSON.parse(data);
-    if (frame.v !== 2) return socket.close();
+    if (frame.v !== 3) return socket.close();
     switch(frame.type) {
       case "hello": tickRate = frame.data.tickRate; break;
       case "world": world = frame.data; state = previous = null; $("log").replaceChildren(); break;
@@ -126,3 +126,23 @@ function connect() {
 }
 connect();
 requestAnimationFrame(draw);
+
+async function control() {
+  try {
+    const desk = await (await fetch("/api/broadcast", {cache:"no-store"})).json();
+    $("plan").textContent = `${desk.plan.layout.toUpperCase()}   /   ${desk.viewers} watching`;
+    $("energy").value = desk.energy;
+    $("budget").textContent = `$${desk.budget.spent.toFixed(4)} / $${desk.limit.toFixed(2)}`;
+    $("mode").textContent = desk.budget.reached ? "Voice budget reached" :
+      !desk.configured ? "Captions only" : desk.viewers ? "AI voices" : "Voice standby";
+    $("decisions").replaceChildren(...desk.decisions.map(d => {
+      const line = document.createElement("li");
+      const tag = document.createElement("time");
+      tag.textContent = `#${d.sequence}  ${d.layout.toUpperCase()}`;
+      line.append(tag, d.slots.map(s => `${s.target} · ${s.reason} (${s.shot})`).join("  /  "));
+      return line;
+    }));
+  } catch { $("mode").textContent = "Desk offline"; }
+  finally { setTimeout(control, 1500); }
+}
+control();

@@ -8,9 +8,14 @@ services:
       - path: .env
         required: false
     environment:
+      TZ: ${SODOR_TZ:-America/New_York}
+      SODOR_LEDGER: /ledger
       SODOR_TIME_SCALE: ${SODOR_TIME_SCALE:-1}
       SODOR_SNAPSHOT_HZ: ${SODOR_SNAPSHOT_HZ:-10}
       SODOR_MAX_CLIENTS: ${SODOR_MAX_CLIENTS:-16}
     # Optional local data override (restart after edits):
-    # volumes:
+    volumes:
+      - broadcast-ledger:/ledger
     #   - ./data:/app/data:ro
+volumes:
+  broadcast-ledger:
