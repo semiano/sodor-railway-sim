@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Branchworks · Ffarquhar line</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="board.js"></script>
+</head>
+<body>
+  <header><b><span>▰</span> BRANCHWORKS</b><div id="status" role="status">Connecting</div></header>
+  <main>
+    <section class="heading"><div><small>ISLAND OF SODOR &nbsp; / &nbsp; OPERATIONS</small>
+      <h1>Ffarquhar branch</h1></div>
+      <div class="clock"><small>SIMULATION TIME</small><strong id="clock">--:--:--</strong></div>
+    </section>
+    <section class="map">
+      <div class="bar"><h2>Line diagram</h2><span id="tick"></span></div>
+      <canvas aria-label="Live schematic of track, stations and vehicles"></canvas>
+      <div class="legend"><span>Track</span><span>Occupied</span><span>Engine</span><span>Coaches</span><span>Wagons</span></div>
+    </section>
+    <div class="columns">
+      <section><div class="bar"><h2>Engines</h2><small id="count"></small></div><div id="engines"></div></section>
+      <section><div class="bar"><h2>Agent &amp; traffic log</h2><small>NEWEST FIRST</small></div>
+        <ol id="log" aria-live="polite"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+**
+!src/
+!src/SodorSim.Core/
+!src/SodorSim.Core/*.cs
+!src/SodorSim.Core/*.csproj
+!src/SodorSim.Server/
+!src/SodorSim.Server/*.cs
+!src/SodorSim.Server/*.csproj
+!src/SodorSim.Server/appsettings.json
+!src/SodorSim.Server/wwwroot/**
+!data/**

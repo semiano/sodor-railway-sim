@@ -6,6 +6,9 @@ obj/
 *.user
 *.suo
 *.log
+.env
+.env.*
+*.env
 data_packs/*
 !data_packs/README.md
 !data_packs/manifest.schema.json

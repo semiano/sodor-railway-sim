@@ -1,0 +1,37 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f2f1e9; color:#173936; font:16px "Segoe UI",sans-serif }
+header,.bar,.heading,.legend { display:flex; align-items:center; justify-content:space-between; gap:12px }
+header { background:#112f31; color:white; padding:18px max(5%, (100% - 1220px)/2); letter-spacing:.15em }
+header span { color:#ffbc59; font-size:22px }
+#status { color:#ffce89; font-size:14px; letter-spacing:.03em }
+#status.live { color:#83e4bb }
+#status::before { content:"●"; margin-right:8px }
+main { width:min(90%,1220px); margin:28px auto }
+small,#tick,.legend { font:600 12px "Segoe UI",sans-serif; letter-spacing:.1em; color:#55716e }
+h1,h2,h3 { margin:0 }
+h1 { font-size:clamp(25px,4vw,42px); letter-spacing:-.045em }
+h2 { font-size:19px }
+.clock { text-align:right }
+strong { display:block; font:600 clamp(20px,3vw,34px) Consolas,monospace }
+.columns { display:grid; grid-template-columns:1fr 1.25fr; gap:20px }
+.columns section,.map { background:#fffefa; border:1px solid #d4ddd4; border-radius:14px; overflow:hidden }
+.bar { padding:16px 22px; border-bottom:1px solid #80999744 }
+.map { margin:21px 0; background:#153b3d; color:#fff9e9; border:none; overflow-x:auto }
+#tick,.legend { color:#b3cfca; letter-spacing:.04em }
+canvas { display:block; height:245px; width:100%; min-width:690px }
+.legend { padding:12px 22px 19px; justify-content:center; gap:22px; flex-wrap:wrap }
+.legend span::before { content:""; display:inline-block; width:15px; height:5px; margin:0 7px 2px 0; background:#95b9b2 }
+.legend span:nth-child(2)::before { background:#ff946d }
+.legend span:nth-child(3)::before { background:#ffcb65 }
+.legend span:nth-child(4)::before { background:#6ee0c5 }
+.legend span:nth-child(5)::before { background:#c3affb }
+article { padding:17px 22px }
+h3 { font-size:24px }
+p { margin:4px 0; color:#496460 }
+dl { display:grid; grid-template-columns:repeat(3,1fr); margin:18px 0 0; gap:4px }
+dt { font-size:13px; color:#53726c }
+dd { margin:0; font-weight:600; font-size:18px; grid-row:2 }
+ol { list-style:none; overflow-y:auto; height:177px; margin:0; padding:4px 20px }
+li { padding:9px 0; border-bottom:1px solid #e2e9e3; line-height:1.35; font-size:14px; overflow-wrap:anywhere }
+time { font:13px Consolas,monospace; color:#187369; margin-right:12px }
+@media(max-width:800px) { .columns { grid-template-columns:1fr } .legend { gap:12px } }

@@ -1,0 +1,16 @@
+services:
+  sodor-sim:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SODOR_TIME_SCALE: ${SODOR_TIME_SCALE:-1}
+      SODOR_SNAPSHOT_HZ: ${SODOR_SNAPSHOT_HZ:-10}
+      SODOR_MAX_CLIENTS: ${SODOR_MAX_CLIENTS:-16}
+    # Optional local data override (restart after edits):
+    # volumes:
+    #   - ./data:/app/data:ro
