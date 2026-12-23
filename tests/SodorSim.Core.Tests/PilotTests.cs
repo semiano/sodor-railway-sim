@@ -6,6 +6,27 @@ public class PilotTests
     static Stock Engine => Rail.Roster[Rail.Schedule.Engine];
 
     [Fact]
+    public void FourCyclesReturnIntactOnTheClockWithBoundedHistory()
+    {
+        var sim = new Simulation(Rail);
+        var order = Rail.Schedule.Steps.Where(s => s.Action == "stop").Select(s => s.Target).ToArray();
+        for (int cycle = 1; cycle <= 4; cycle++)
+        {
+            long end = cycle * Rail.Schedule.CycleSeconds * 20L;
+            while (sim.Ticks < end) sim.Tick();
+            Assert.Equal(cycle, sim.Cycles);
+            Assert.Equal(cycle * order.Length, sim.StopCount);
+            Assert.Equal(order, sim.Stops.TakeLast(order.Length).Select(s => s.Station));
+            Assert.Equal((cycle - 1) * Rail.Schedule.CycleSeconds + Simulation.Dt, sim.Stops[^order.Length].Time, 6);
+            Assert.Equal(new[] { "thomas", "annie", "clarabel" }, sim.Train.Vehicles.Select(s => s.Id));
+            Assert.Equal(0, sim.Dispatcher.Conflicts);
+            Assert.InRange(sim.Agent.Memory.Count, 1, 64);
+            Assert.InRange(sim.Agent.Highlights.Count, 1, 64);
+            Assert.InRange(sim.Stops.Count, 1, 64);
+        }
+    }
+
+    [Fact]
     public void PassengerCoachesReportToTheirEngineBeforeDetachment()
     {
         var sim = new Simulation(Rail);

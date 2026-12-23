@@ -97,7 +97,8 @@ public sealed class EngineAgent
     public List<string> Memory { get; } = [];
     public List<string> Highlights { get; } = [];
     public string Mood { get; private set; } = "steady";
-    public string Thought { get; private set; } = "Awaiting the road";
+    volatile string thought = "Awaiting the road";
+    public string Thought => thought;
     public string LastMessage { get; private set; } = "";
     public int Index { get; private set; }
     public double Release { get; private set; }
@@ -107,8 +108,15 @@ public sealed class EngineAgent
         random = new(seed);
         this.speech = speech ?? (Environment.GetEnvironmentVariable("RAIL_CHAT_ENABLED") == "1" ?
             new RemoteConversation() : new LocalConversation());
-        bus.Sent += m => { if (m.To == engine.Id) Memory.Add(LastMessage = $"{m.From}: {m.Text}"); };
+        bus.Sent += m => { if (m.To == engine.Id) Remember(Memory, LastMessage = $"{m.From}: {m.Text}"); };
     }
+    static void Remember(List<string> history, string note)
+    {
+        if (history.Count >= 64) history.RemoveAt(0);
+        history.Add(note);
+    }
+    long generation;
+    internal void Restart() => Index = 0;
     public bool Request(Dispatcher dispatcher, IEnumerable<string> route) => dispatcher.Request(engine.Id, route);
     public void Arrive(Step step, double now)
     {
@@ -117,18 +125,18 @@ public sealed class EngineAgent
         {
             Mood = engine.Personality.Traits.Contains("fussy") ? "fussy" : "concerned";
             note += $" ({now - step.Due:F0}s late)";
-            Highlights.Add($"{step.Target} late by {now - step.Due:F0}s");
+            Remember(Highlights, $"{step.Target} late by {now - step.Due:F0}s");
         }
-        if (step.Action != "stop") Highlights.Add(note);
-        Memory.Add($"{now:F1}s {engine.Name}: {note}");
-        _ = Speak(note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Index);
+        if (step.Action != "stop") Remember(Highlights, note);
+        Remember(Memory, $"{now:F1}s {engine.Name}: {note}");
+        _ = Speak(note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Interlocked.Increment(ref generation));
         Release = Math.Max(now, step.Due) + step.Dwell;
         Index++;
     }
-    async Task Speak(string note, int index)
+    async Task Speak(string note, long sequence)
     {
         var line = await speech.Say(engine.Personality, note);
-        if (Index <= index + 1) Thought = $"{engine.Name}: {line}";
+        if (Interlocked.Read(ref generation) == sequence) thought = $"{engine.Name}: {line}";
     }
     public Controls Plan(Perception p)
     {

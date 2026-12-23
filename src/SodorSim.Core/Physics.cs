@@ -12,6 +12,11 @@ public sealed class SteamPlant(Stock engine, double initialFire = 0.75)
     public double Exhaust { get; private set; }
     public double Evaporation { get; private set; }
     public double Vent { get; private set; }
+    internal void Refill()
+    {
+        Tank = engine.WaterCapacity;
+        Coal = engine.CoalCapacity;
+    }
 
     public double Effort(double pressure, double regulator, double cutoff) =>
         .85 * pressure * engine.Cylinder * engine.Cylinder * engine.Stroke / engine.Wheel
@@ -49,10 +54,10 @@ public sealed class Consist(Stock engine, IEnumerable<Stock> coaches)
         Vehicles.RemoveRange(1, Vehicles.Count - 1);
         Pushing = false;
     }
-    public void Couple(IEnumerable<Stock> trucks)
+    public void Couple(IEnumerable<Stock> trucks, bool front = true)
     {
         if (Speed != 0 || Vehicles.Count != 1) throw new InvalidOperationException("Unsafe coupling");
-        Pushing = true;
+        Pushing = front;
         Vehicles.AddRange(trucks);
     }
     public IEnumerable<(Stock vehicle, double offset)> Offsets()

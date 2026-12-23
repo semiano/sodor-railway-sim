@@ -1,7 +1,8 @@
 namespace SodorSim.Core;
 
 public record Arrival(string Station, double Time, int Due);
-public record Vehicle(Stock Stock, Pose Pose, bool Moving);
+public record Vehicle(Stock Stock, Pose Pose, bool Moving, string Edge = "", double Offset = 0);
+public record RailEvent(string Kind, string Text);
 
 public sealed class Simulation
 {
@@ -18,17 +19,28 @@ public sealed class Simulation
     public double Distance { get; private set; }
     public double WheelTravel { get; private set; }
     public List<Arrival> Stops { get; } = [];
+    public long StopCount { get; private set; }
+    public int Cycles { get; private set; }
+    public event Action<RailEvent>? Event;
     public Step? Current => Data.Schedule.Steps.ElementAtOrDefault(Agent.Index);
-    public bool Finished => Current == null;
+    public int Due => (Current?.Due ?? 0) + Cycles * Data.Schedule.CycleSeconds;
+    public bool Finished => Current == null || stabled;
     public Pose EnginePose => path.Sample(Distance);
     public int Direction { get; private set; } = 1;
-    public IEnumerable<Vehicle> Vehicles => parked.Values.Select(p => new Vehicle(p.Stock, p.Path.Sample(p.S), false))
-        .Concat(Train.Offsets().Select(o => new Vehicle(o.vehicle, path.Sample(Distance + o.offset), true)));
+    static Vehicle At(Stock stock, RailPath path, double s, bool coupled)
+    {
+        var (edge, offset) = path.Locate(s);
+        return new(stock, edge.Sample(offset), coupled, edge.Block, offset);
+    }
+    public IEnumerable<Vehicle> Vehicles => parked.Values.Select(p => At(p.Stock, p.Path, p.S, false))
+        .Concat(Train.Offsets().Select(o => At(o.vehicle, path, Distance + o.offset, true)));
     readonly Dictionary<string, (Stock Stock, RailPath Path, double S)> parked = new();
     readonly Stock engine;
     readonly IConversationProvider coachSpeech = new LocalConversation();
     RailPath path;
     int granted = -1;
+    bool denied, stabled;
+    string lastThought = "";
     double fraction;
     public Simulation(Railway data, int seed = 73)
     {
@@ -36,6 +48,7 @@ public sealed class Simulation
         var plan = data.Schedule;
         engine = data.Roster[plan.Engine];
         Agent = new(engine, Bus, seed);
+        Bus.Sent += m => Event?.Invoke(new("conversation", $"{m.From}: {m.Text}"));
         Steam = new(engine);
         Train = new(engine, plan.Coaches.Select(id => data.Roster[id]));
         path = data.Paths[plan.Steps[0].Path];
@@ -68,6 +81,7 @@ public sealed class Simulation
     public void Tick()
     {
         Ticks++;
+        if (lastThought != Agent.Thought) Event?.Invoke(new("thought", lastThought = Agent.Thought));
         if (Current is not Step step || (Ticks - 1) * Dt < Agent.Release)
         {
             Idle();
@@ -76,7 +90,7 @@ public sealed class Simulation
         var next = Data.Paths[step.Path];
         if (next != path)
         {
-            string joint = Data.Schedule.Steps[Agent.Index - 1].Target;
+            string joint = Data.Schedule.Steps[Agent.Index == 0 ? ^1 : Agent.Index - 1].Target;
             if (Train.Speed != 0 || path.At[joint] != Distance) throw new InvalidOperationException("Disconnected path");
             Distance = next.At[joint];
             path = next;
@@ -89,7 +103,16 @@ public sealed class Simulation
             double rear = engine.Length / 2 + (Train.Pushing ? 0 : coupled);
             double front = engine.Length / 2 + (Train.Pushing ? coupled : 0);
             var route = path.Locks(Math.Min(Distance, target) - rear, Math.Max(Distance, target) + front);
-            if (!Agent.Request(Dispatcher, route.Concat(Footprint()))) { Idle(); return; }
+            if (!Agent.Request(Dispatcher, route.Concat(Footprint())))
+            {
+                if (!denied) Event?.Invoke(new("denial", $"Waiting for road to {step.Target}"));
+                denied = true;
+                Idle();
+                return;
+            }
+            denied = stabled = false;
+            Event?.Invoke(new("grant", $"Road clear to {step.Target}"));
+            if (remaining > 0) Event?.Invoke(new("departure", $"{engine.Name} for {step.Target}"));
             granted = Agent.Index;
         }
         var pose = EnginePose;
@@ -99,9 +122,10 @@ public sealed class Simulation
             double ahead = Math.Max(0, Direction > 0 ? path.At[e.From] - Distance : Distance - path.At[e.To]);
             limit = Math.Min(limit, Math.Sqrt(e.Limit * e.Limit + .9 * ahead));
         }
-        if (step.Action == "couple") limit = Math.Min(limit, Math.Sqrt(.2 + .75 * Math.Max(0, remaining - 6)));
+        bool coupling = step.Action is "couple" or "recover" or "rejoin";
+        if (coupling) limit = Math.Min(limit, Math.Sqrt(.2 + .75 * Math.Max(0, remaining - 6)));
         Crew = Agent.Plan(new(remaining, Train.Speed, limit, pose.Grade * Direction, Steam.Pressure / engine.Pressure,
-            Steam.Water, Steam.Fire, true, step.Action == "couple"));
+            Steam.Water, Steam.Fire, true, coupling));
         double travel = Train.Advance(pose, Direction, Crew, Steam, Dt);
         WheelTravel += Direction * Math.Min(remaining, travel);
         Distance += Direction * Math.Min(remaining, travel);
@@ -110,16 +134,21 @@ public sealed class Simulation
             if (Train.Speed > .65) throw new InvalidOperationException($"Overrun: {step.Target} {Train.Speed}");
             Distance = target;
             Train.Hold();
+            Event?.Invoke(new(coupling ? "coupling" : step.Action, $"{engine.Name} · {step.Target}: {step.Action}"));
+            if (step.Service) Steam.Refill();
+            stabled = step.Action == "stable";
             switch (step.Action)
             {
                 case "stop":
                     if (Train.Vehicles.Count > 1)
                     {
-                        var coach = Train.Vehicles[1 + Stops.Count % (Train.Vehicles.Count - 1)];
+                        var coach = Train.Vehicles[1 + (int)(StopCount % (Train.Vehicles.Count - 1))];
                         string line = coachSpeech.Say(coach.Personality, step.Target).GetAwaiter().GetResult();
                         Bus.Send(new(coach.Name, engine.Id, line));
                     }
-                    Stops.Add(new(step.Target, Time, step.Due));
+                    StopCount++;
+                    if (Stops.Count >= 64) Stops.RemoveAt(0);
+                    Stops.Add(new(step.Target, Time, Due));
                     break;
                 case "drop":
                 case "detach":
@@ -127,18 +156,29 @@ public sealed class Simulation
                     Train.Uncouple();
                     break;
                 case "couple":
-                    double end = Distance + engine.Length / 2;
-                    foreach (var id in Data.Schedule.Trucks)
+                case "recover":
+                case "rejoin":
+                    bool front = step.Action != "rejoin";
+                    var ids = front ? Data.Schedule.Trucks : Data.Schedule.Coaches;
+                    int sign = front ? 1 : -1;
+                    double end = Distance + sign * engine.Length / 2;
+                    foreach (var id in ids)
                     {
                         var p = parked[id];
-                        if (p.Path != path || Math.Abs(p.S - p.Stock.Length / 2 - end) > .01) throw new InvalidOperationException("Coupler gap");
-                        end += p.Stock.Length;
+                        if (p.Path != path || Math.Abs(p.S - sign * p.Stock.Length / 2 - end) > .01) throw new InvalidOperationException("Coupler gap");
+                        end += sign * p.Stock.Length;
                         parked.Remove(id);
                     }
-                    Train.Couple(Data.Schedule.Trucks.Select(id => Data.Roster[id]));
+                    Train.Couple(ids.Select(id => Data.Roster[id]), front);
                     break;
             }
-            Agent.Arrive(step, Time);
+            Agent.Arrive(step with { Due = Due }, Time);
+            if (Current == null && Data.Schedule.CycleSeconds > 0)
+            {
+                Cycles++;
+                Agent.Restart();
+                granted = -1;
+            }
         }
         Dispatcher.Report(engine.Id, Footprint());
     }

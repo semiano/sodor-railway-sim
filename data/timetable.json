@@ -2,6 +2,7 @@
   "provenance": "original",
   "confidence": "estimate",
   "engine": "thomas",
+  "cycleSeconds": 5400,
   "coaches": [
     "annie",
     "clarabel"
@@ -153,10 +154,22 @@
       "duty": "Stone yard",
       "path": "siding",
       "target": "yard",
+      "due": 3600,
       "dwell": 0,
       "action": "stable",
+      "service": true,
       "provenance": "original",
       "confidence": "estimate"
-    }
+    },
+    { "duty": "Yard return", "path": "siding", "target": "delivery", "action": "recover", "dwell": 10, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Yard return", "path": "siding", "target": "yard", "action": "detach", "dwell": 10, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Yard return", "path": "siding", "target": "neck", "action": "clear", "dwell": 8, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Yard return", "path": "loop", "target": "head", "action": "run-round", "dwell": 8, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Ffarquhar", "action": "rejoin", "dwell": 20, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Hackenbeck", "action": "stop", "due": 4100, "dwell": 25, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Elsbridge", "action": "stop", "due": 4380, "dwell": 25, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Toryreck", "action": "stop", "due": 4660, "dwell": 25, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Dryaw", "action": "stop", "due": 4880, "dwell": 25, "provenance": "original", "confidence": "estimate" },
+    { "duty": "Return local", "path": "main", "target": "Knapford", "action": "service", "service": true, "due": 5399, "dwell": 1, "provenance": "original", "confidence": "estimate" }
   ]
 }

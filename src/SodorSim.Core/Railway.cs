@@ -15,8 +15,8 @@ public record Location(string Id, double X, double Y, double Z, bool Station, st
 public record Link(string From, string To, double Limit, double[][]? Via, string Provenance, string Confidence);
 public record Gauge(double Metres, string Provenance, string Confidence);
 public record Route(Location[] Nodes, Link[] Edges, Gauge Gauge, string Provenance, string Confidence);
-public record Step(string Duty, string Path, string Target, int Due, int Dwell, string Action, string Provenance, string Confidence);
-public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string, string[]> Paths, Step[] Steps);
+public record Step(string Duty, string Path, string Target, int Due, int Dwell, string Action, string Provenance, string Confidence, bool Service = false);
+public record Schedule(string Engine, string[] Coaches, string[] Trucks, Dictionary<string, string[]> Paths, Step[] Steps, int CycleSeconds);
 public record Asset(string? Model, string? Texture, string Provenance);
 public record Manifest(Dictionary<string, Asset> Assets);
 
@@ -83,6 +83,7 @@ public sealed class Edge
     public string Block => From + ":" + To;
     public double Limit { get; }
     public double Length => metres[^1];
+    public IReadOnlyList<Point> Geometry => points;
     readonly Point[] points;
     readonly double[] metres, angles;
     public Edge(Link link, Point start, Point end)
@@ -136,11 +137,16 @@ public sealed class RailPath
         At[edges[0].From] = 0;
         foreach (var e in edges) At[e.To] = At[e.From] + e.Length;
     }
-    public Pose Sample(double s)
+    public (Edge Edge, double Offset) Locate(double s)
     {
         foreach (var e in Edges)
-            if (s <= At[e.To]) return e.Sample(s - At[e.From]);
-        return Edges[^1].Sample(s - At[Edges[^1].From]);
+            if (s <= At[e.To]) return (e, s - At[e.From]);
+        return (Edges[^1], s - At[Edges[^1].From]);
+    }
+    public Pose Sample(double s)
+    {
+        var (edge, offset) = Locate(s);
+        return edge.Sample(offset);
     }
     public IEnumerable<Edge> Between(double a, double b) => Edges.Where(e => At[e.From] <= Math.Max(a, b) && At[e.To] >= Math.Min(a, b));
     public IEnumerable<string> Locks(double a, double b) => Between(a, b).SelectMany(e => new[] { e.Block, e.From, e.To });
