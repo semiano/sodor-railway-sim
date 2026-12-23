@@ -1,6 +1,6 @@
 # Evidence and estimates
 
-The timetable selects working stock from the catalogue.
+Districts select working stock from the catalogue.
 `rws` means Railway Series subject or station, `tv` a television addition
 (Emily), `fan` secondary interpretation, `original` a design decision here.
 Profiles are new summaries, not dialogue. Prototype comparisons are tentative:
@@ -44,3 +44,9 @@ about 5,710 L; 2.46 long tons of coal is about 2,500 kg. These are documented
 **prototype** specifications, converted to metres, kilograms, pascals and
 litres, not verified measurements of Thomas. The 15 m coaches (Annie 23 t,
 Clarabel 24 t) and the two loaded 6 m, 17 t trucks are estimates.
+
+The quarry uses an `rws` identity, the harbour a `tv` interpretation;
+both have estimated alignments. Service sheds, dairy, wharf and yard
+track layouts, loops, road and crossing positions are original estimates.
+New vehicle envelopes, steam capacities, traction curves, fixed wagon
+masses (also when empty), production rates and job durations are illustrative.

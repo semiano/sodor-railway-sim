@@ -1,11 +1,11 @@
 # Service and view boundaries
 
-`Railway` loads the timetable, stock catalogue, route and optional pack.
+`Railway` loads district operating data, stock catalogue, route and optional pack.
 `Simulation` advances in 50 ms ticks. `Advance` carries fractional time and
 accepts a multiplier. Only the simulation moves stock. `WorldService` is
 the server's sole tick writer. It publishes immutable full frames to the
 HTTP cache and independently drained WebSocket outboxes. No client holds
-a live simulation reference. See [runtime](RUNTIME.md) for the v1 contract.
+a live simulation reference. See [runtime](RUNTIME.md) for the v2 contract.
 Time zero is 08:00. The core uses metres, seconds, kilograms, pascals and
 radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 
@@ -14,25 +14,38 @@ radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 Node IDs link directed edges. Each edge has one block; incident edges also
 share a node lock, so converging and opposing routes cannot clear together.
 Quadratic corner samples form a polyline; cumulative 3D distance indexes
-position, grade, heading and approximate curvature. The schedule selects
-named paths, not a global list of scene transforms. A reversal changes path
-only at a shared node while stationary. The pilot assumes increasing X,
-continuous paths and one initial wagon pickup. The two loops and yard are alternative
-paths through points, not physical animated point blades.
+position, grade, heading and approximate curvature. Districts use increasing-X
+paths in either direction and reverse only at rest. The Elsbridge and Hackenbeck
+loops are physical alternatives; the current district plan avoids opposing
+rail movements rather than routinely scheduling passes.
 
 The dispatcher atomically tests an entire leg plus train overhang and parked
 stock before replacing an engine's locks. Occupied blocks cannot be released
 under the tail. A failed request leaves the crew waiting. A footprint without
 authority throws. Detached wagons and coaches retain protection in their
-engine's district; shared shunter handover is future work. Signals indicate
+engine's district; shared shunter handover is future work. Circular waits
+among stopped requesters cancel speculative grants, never occupied blocks.
+The two road crossings use first-approach locks out to 220 m. The loser
+brakes for a point 60 m short. Authority clears after the leader's centre
+passes by 55 m (the longest rear overhang is about 35 m). A separate
+45 m occupancy assertion stops the world on unauthorized entry. Signals indicate
 outgoing block authority rather than a complete British signalling rulebook.
 The dispatcher assumes serial calls on the simulation thread.
 
 ## Operations
 
-`EngineAgent` owns the plan cursor, departure gates, controls, event history
-and salient delays. Late running changes its speed margin. `MessageBus` routes
-controller or peer messages by recipient ID. Thomas works all duties.
+`JobBoard` plays the controller on `MessageBus`. Each second it offers
+available work, matching the current terminal, qualified district and free
+stock. Driver bids combine roster preferences, priority and ticket age.
+Assignments reserve complete rakes; a freight job couples, loads, runs,
+drops at rest and pulls clear by 24 m. Industrial stock accrues up to
+site capacity. A loaded dispatch consumes one unit and records a delivery
+at completion; empties return without consuming stock. Refuel has priority
+at the shed end when the tank falls below 55% or bunker below 40%. A
+dedicated movement visits the shed and returns; thresholds allow for
+the trip home. No replenishment occurs on the open line.
+
+`EngineAgent` owns the plan cursor, controls and bounded memories.
 At passenger stops Annie and Clarabel alternate reports via the offline
 `IConversationProvider`; the engine remembers each report. Neither coach
 controls movement. The roster loader expands the `instances` on
@@ -43,16 +56,13 @@ completions endpoint or loopback), `RAIL_CHAT_MODEL`, and optionally
 `RAIL_CHAT_KEY` in the process environment. Only the event, style and goal
 are sent. Leave disabled for offline replay. Never persist credentials here.
 
-`cycleSeconds` anchors due times to absolute ticks, not to the last arrival.
-The one-hour yard checkpoint leaves the wagons delivered and the coaches
-parked. Then `recover` couples the wagons on the front, returns them to
-their pickup point and detaches. The loop gives access to the rear coupler
-for `rejoin`. The engine propels the coaches home without teleporting stock.
-`service` flags replenish the tank and bunker at rest; the fire, boiler,
-odometer and agent continue. Departure gates absorb early running; late
-trains still observe dwell. `Finished` also indicates the stabled checkpoint,
-not a command to stop ticking. Stops, memory and highlights each keep the
-latest 64 records; lifetime totals use separate counters.
+`data/timetable.json` is a path, stop and district catalogue; `due` and
+`cycleSeconds` are zero. Each `Working` decomposes an assignment into
+movement legs. Stops, memory, highlights and events each keep 64 records;
+the board retains 16 completions and one open offer per origin/type.
+Lifetime counts are separate. Idle includes dwell, braking to rest, signal
+waits, changing jobs and the initial stop; only speed above 0.01 m/s
+resets it. No warm-up exclusion is needed.
 
 Cylinder force uses the 0.85 pressure formula, regulator and cutoff, capped
 by driven weight. The roster sets the starting tank and bunker contents;
@@ -62,6 +72,7 @@ curvature and lagged vacuum brakes act on a rigid consist. Coupling checks
 buffer contact at rest. Final low-speed stops clamp to the marker; an
 overrun above 0.65 m/s aborts. No slack, blowdown, wheel slip dynamics,
 individual brake propagation or validated thermodynamic calibration.
+Diesel and bus traction use power and acceleration caps, not a steam plant.
 
 ## Presentation
 

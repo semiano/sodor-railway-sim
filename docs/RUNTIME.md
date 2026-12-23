@@ -25,8 +25,9 @@ docker compose logs --tail 30
 ```
 
 Open <http://localhost:8080> for the line diagram, instruments and rolling
-log. The vertical axis exaggerates lateral displacement, and nearby markers
-are separated for readability. No Node installation, external fonts or CDN
+log. Short freight districts have separate schematic lanes, expanded for
+readability. Scroll the board for outstanding and completed tickets.
+No Node installation, external fonts or CDN
 are required. The server runs as `app` and keeps advancing with zero clients.
 `docker compose down` stops and removes it. A process restart starts a new
 08:00 world; there is no save file. To override the packaged data, uncomment
@@ -85,9 +86,9 @@ simulation steps. `GET /healthz` returns `ok`; `GET /readyz` returns
 `ready` when the worker heartbeat is under five seconds old, otherwise 503.
 Docker probes readiness with the same executable. `GET /metrics` is text:
 `sodor_tick_overruns_total` (capped wake-ups), `sodor_step_ms` (latest),
-`sodor_clients` and `sodor_block_conflicts_total`.
+`sodor_clients`, `sodor_block_conflicts_total` and `sodor_crossing_conflicts_total`.
 
-## Wire protocol v1
+## Wire protocol v2
 
 HTTP `GET /api/world` and `GET /api/state` return the same JSON envelopes
 as `world` and `snapshot`. Upgrade `/ws` for UTF-8 JSON text messages.
@@ -97,7 +98,7 @@ commands, camera uploads, subscription requirements or rendered frames.
 Each session has a new opaque ID, a single pending snapshot (newest wins)
 and up to 32 pending events (oldest dropped first). Events are best effort,
 not a journal. Reconnect to resynchronize. The dashboard seeds the log
-from the latest thought and message and retains 100 rows.
+from the latest 16 snapshot events and retains 100 rows.
 
 All messages use `{v,type,tick,data}`. `v` is an integer major version.
 Ignore unknown fields and message types in a known major; reject other
@@ -108,10 +109,10 @@ repeated snapshot ticks are valid; discard earlier interpolation buffers
 on reconnect. Examples (world and snapshot arrays abbreviated):
 
 ```json
-{"v":1,"type":"hello","tick":120,"data":{"sessionId":"c7765f1b-ea96-4807-b315-97be8b60456e","simTime":6,"tickRate":20}}
-{"v":1,"type":"world","tick":0,"data":{"route":{"nodes":[],"edges":[],"gauge":{"metres":1.435}},"schedule":{"engine":"thomas","cycleSeconds":5400,"coaches":["annie","clarabel"],"trucks":[],"paths":{},"steps":[]},"roster":[],"blocks":[{"id":"west:Knapford","signal":"west","to":"Knapford","length":50,"points":[{"x":-50,"y":0,"z":0},{"x":0,"y":0,"z":0}]}]}}
-{"v":1,"type":"snapshot","tick":120,"data":{"simTime":6,"timeScale":1,"direction":1,"wheelTravel":0,"stops":1,"conflicts":0,"mood":"steady","thought":"Ready","lastMessage":"Annie: Knapford","occupied":["west:Knapford"],"granted":["west:Knapford"],"vehicles":[{"id":"thomas","name":"Thomas","edge":"west:Knapford","offset":50,"position":{"x":0,"y":0,"z":0},"heading":0,"grade":0,"speed":0,"consist":"thomas","steam":{"pressure":1150000,"water":1650,"fire":0.7,"regulator":0,"cutoff":0.75,"exhaustRate":0},"duty":{"step":1,"name":"Morning local","action":"stop","target":"Dryaw","nextStop":"Dryaw","lateness":0}}]}}
-{"v":1,"type":"event","tick":302,"data":{"kind":"departure","text":"Thomas for Dryaw"}}
+{"v":2,"type":"hello","tick":120,"data":{"sessionId":"c7765f1b-ea96-4807-b315-97be8b60456e","simTime":6,"tickRate":20}}
+{"v":2,"type":"world","tick":0,"data":{"route":{"nodes":[],"edges":[],"gauge":{"metres":1.435},"industries":[],"crossings":[]},"schedule":{"districts":[],"paths":{},"steps":[]},"roster":[],"blocks":[]}}
+{"v":2,"type":"snapshot","tick":120,"data":{"simTime":6,"timeScale":1,"conflicts":0,"crossingConflicts":0,"vehicles":[],"industries":[{"id":"Dairy","stock":7,"capacity":12,"delivered":0}],"crossings":[{"id":"MillGate","owner":null,"closed":false}],"jobs":[{"id":1,"type":"Passenger","from":"Knapford","to":"Ffarquhar","priority":10,"wagons":["annie","clarabel"],"status":"assigned","engine":"thomas"}],"events":[]}}
+{"v":2,"type":"event","tick":281,"data":{"kind":"departure","text":"Thomas for Dryaw","tick":281}}
 ```
 
 * `hello`: `simTime` is seconds since 08:00, `tickRate` is Hz in simulated time.
@@ -120,23 +121,34 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
   X/Z `via` controls. `blocks` contain sampled XYZ polylines in metres.
   `signal` identifies the origin node of the outgoing block. A granted block
   clears its indicator; `occupied` records actual footprints, including
-  parked stock. `roster` contains only active vehicles, with `id`, `name`,
-  `kind`, dimensions in metres and specifications. `schedule` describes
-  paths, duties and cycle-relative `due` and `dwell` in seconds.
+  parked stock. `roster` includes the controller and active vehicles, with `id`,
+  `name`, `kind`, dimensions in metres and specifications. `schedule.districts`
+  declares permitted paths, rakes, stops, service points and outbound/inbound
+  jobs. `route.industries` lists site type and production; `route.crossings`
+  links a road node to a rail path at its X coordinate. `road:true` edges
+  are highway rather than rail. Version 1 viewers must be upgraded.
 * `snapshot`: match vehicles by ID, not array order. `edge` is a block ID;
   `offset` is metres from its origin. Positions are double-precision X along
   the branch, Y up, Z lateral. `heading` is radians from +X toward +Z,
   `grade` is rise per track metre, `speed` is nonnegative m/s. `direction`
   is ±1 along the path and `wheelTravel` is accumulated signed metres.
   Convert to floats only after subtracting the viewer's floating origin.
-  `consist` is the engine ID or null when parked. Only the engine has
+  `consist` is the driver ID or null when parked. Only steam engines have
   non-null `steam`: pressure Pa, boiler water kg, fire/regulator/cutoff
   fractions and exhaust kg/s. Coupled vehicles share `duty` (zero-based
   `step`, duty `name`, `action`, immediate `target`, `nextStop` and
-  nonnegative overdue seconds for passenger stops); parked duty is null.
+  zero `lateness`); parked duty is null. Use per-vehicle `wheelTravel`,
+  `direction`, `thought`, `idle` and `maxIdle` (seconds at 1×), not the
+  legacy passenger-service summary fields. `tank` and `coal` are kg.
+  Driver records have `id === consist`, including the `road` bus.
+  `jobs` carries `open`, `assigned`, and up to 16 recent `done` tickets.
+  Only assigned tickets reserve their listed wagons. `industries` reports
+  available units, capacity and cumulative deliveries. `crossings.owner`
+  is the granted driver ID or null; `closed` means closed to road traffic.
+  `crossingConflicts` counts interlock violations independently of `conflicts`.
 * `event`: `kind` and display `text`. Kinds include `stop`, `departure`,
-  `coupling`, `detach`, `drop`, `grant`, `denial`, `thought`, `conversation`
-  and other timetable actions. Render text literally, not as markup.
+  `coupling`, `drop`, `refuel`, `denial`, `thought`, `conversation`, `race`,
+  `bump`, `scheme`, `low`, `recovery` and `done`. Render text literally.
 
 ## Path to public hosting
 

@@ -1,14 +1,13 @@
-# Branchworks · Morning Local
+# Branchworks · The job board
 
 An observer-only railway pilot with a Linux .NET server, browser dashboard
-and standalone or connected Godot 4 .NET desktop viewer. Start at
-08:00 at Knapford. Watch **Thomas** take **Annie** and **Clarabel** through Dryaw,
-Toryreck, Elsbridge and Hackenbeck to Ffarquhar. The crew detaches the
-coaches, runs round the loop, pushes two stone-loaded Troublesome Trucks to the delivery
-siding and stables. After the yard layover the crew returns the wagons,
-collects the coaches and works back to Knapford. The 90-minute diagram repeats.
+and standalone or connected Godot 4 .NET desktop viewer. At 08:00 the
+controller offers passenger, goods, quarry, harbour, dairy and yard jobs.
+Thomas and the coaches work the branch, Bertie serves three stops by road,
+Percy takes the wharf and dairy, Toby works the tramway, Edward connects the
+main line and Diesel sorts Knapford yard. No departure waits for a clock slot.
 
-The timetable uses the same roster as the catalogue. The vehicles are
+The board uses the same roster as the catalogue. The vehicles are
 original faceless primitives on an estimated alignment.
 One world unit is one metre; track gauge is 1,435 mm. See
 [sources and estimates](docs/SOURCES_AND_PROVENANCE.md).
@@ -69,9 +68,10 @@ $editor = (Get-Command Godot_v4.8-stable_mono_win64_console.exe).Source
 Put the editor directory on PATH or assign `$editor` its full path.
 Alternatively import `godot/project.godot` into the .NET editor and press
 F5. Keep `data` and `data_packs` alongside `godot`. The runner argument is
-simulation hours. It prints actual arrivals, deviation in seconds, boiler
-range, conflicts and memories. A six-hour run checks four round trips,
-40 passenger stops and four deliveries. The one-hour shunt check still works.
+simulation hours. It prints completions by type, longest uninterrupted
+standstill per driver, passenger stops and rail/crossing conflicts. It fails
+on conflicts, more than 60 s idle at 1× or (for runs of at least an hour)
+fewer than two completed jobs per driver.
 For a quick accelerated smoke test:
 
 ```powershell
@@ -89,15 +89,16 @@ For a desktop capture on frame 150, run
 | WASD, Q/E, hold RMB | Move, descend/ascend, look around |
 | Shift / Ctrl, wheel | Fast / slow, adjust base speed |
 | F2 | Automatic cinematic shots |
-| Tab / Shift+Tab | Next / previous subject: Thomas, Annie, Clarabel (also when parked) |
-| J | Cycle duty cameras, including previews of upcoming locations |
+| Tab / Shift+Tab | Pin next / previous engine or bus |
+| J | Cycle assigned jobs, including previews of upcoming locations |
 | + / − | Standalone only: double / halve time, 0.25× through 64× |
 | H / F11 | Toggle instruments / fullscreen |
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
 zero disables). Input restores the prior camera. No `.scr` is installed.
-The crew departs after an initial 15-second dwell. Try 16× for the journey
-and 1× for coupling.
+The director favours recent departures, coupling, friendly races and crossing
+activity. Add `--site Harbour` or `--site Quarry` after `--` for a fixed view.
+Try 16× for the journey and 1× for coupling.
 
 See [architecture and optional chat](docs/ARCHITECTURE.md),
 [authorized local art](docs/DATA_PACKS.md) and [roadmap](docs/ROADMAP.md).

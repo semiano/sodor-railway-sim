@@ -17,6 +17,9 @@ Restart the project. Paths are relative to `data_packs`, not `godot`.
 extensions and local paths, not the entire schema. Unknown IDs, missing files
 and syntactically invalid JSON fall back to primitive stock. No downloads.
 Only active vehicle IDs are rendered. Packs do not change physics or scheduling.
+Use `percy`, `toby`, `edward`, `diesel`, `bertie`, `hopper`, `tank`, `coal`,
+`mail`, `van`, `open`, `troublesome_truck_1` and `troublesome_truck_2`
+for the added services and wagon rakes.
 
 Use self-contained GLB, metres, +X forward, +Y up, pivot at rail level under
 the vehicle centre. Model to the envelope in `data/roster.json`. A loaded GLB
