@@ -1,7 +1,10 @@
 namespace SodorSim.Core;
 
 public record Slot(string Target, string Shot, string Reason);
-public record Broadcast(long Sequence, string Layout, Slot[] Slots, string Transition);
+public record Broadcast(long Sequence, string Layout, Slot[] Slots, string Transition,
+    string Source = "rules-fallback", string Rationale = "", int LatencyMs = 0, decimal CostUsd = 0,
+    string? RuleLeader = null);
+public record Candidate(string Id, double Score, double Rank, string Reason, double Wait);
 public record Commentary(long Sequence, string Speaker, string Text, string? AudioUrl, double Duration, int Priority);
 public record Cue(string Speaker, int Words, int Priority);
 
@@ -39,11 +42,11 @@ public sealed class Director
         };
     }
 
-    public Broadcast Direct(Snapshot frame, double now)
+    public double Age(double now) => now - cut;
+
+    public Candidate[] Rank(Snapshot frame, double now)
     {
-        double age = now - cut;
-        if (Plan != null && age < 10) return Plan;
-        var ranked = frame.Vehicles.Where(v => v.Id == v.Consist).Select(v =>
+        return frame.Vehicles.Where(v => v.Id == v.Consist).Select(v =>
         {
             var (score, reason) = v.Duty?.Action switch
             {
@@ -61,17 +64,32 @@ public sealed class Director
             double wait = now - lastLead.GetValueOrDefault(v.Id, now);
             if (!lastLead.ContainsKey(v.Id)) lastLead[v.Id] = now;
             double rank = score + wait / 7 - (Plan?.Slots[0].Target == v.Id ? 6 : 0);
-            return (v.Id, score, rank, reason, wait);
-        }).OrderByDescending(x => x.rank).ToArray();
-        string layout = Layout(ranked.Select(x => x.score).ToArray());
-        if (Plan != null && age < 15 && ranked.Max(x => x.score) < 8 &&
-            (Plan.Layout == layout || ranked.Max(x => x.score) < 5)) return Plan;
-        int count = layout switch { "quad" => 4, "single" => 1, _ => 2 };
-        sequence++;
-        var slots = ranked.OrderByDescending(x => x.wait >= 85).ThenByDescending(x => count > 1 && x.score >= 4).Take(count)
-            .Select((x, i) => new Slot(x.Id, Shots[(sequence - 1 + i) % Shots.Length], x.reason)).ToArray();
+            return new Candidate(v.Id, score, rank, reason, wait);
+        }).OrderByDescending(x => x.Rank).ToArray();
+    }
+
+    public Broadcast Take(double now, string layout, Slot[] slots, string source, string rationale,
+        int latencyMs, decimal costUsd, string ruleLeader)
+    {
         lastLead[slots[0].Target] = cut = now;
-        return Plan = new(sequence, layout, slots, Plan?.Layout == layout ? "cut" : "dissolve");
+        return Plan = new(++sequence, layout, slots, Plan?.Layout == layout ? "cut" : "dissolve",
+            source, rationale, latencyMs, costUsd, ruleLeader);
+    }
+
+    public Broadcast Direct(Snapshot frame, double now, string reason = "Standalone",
+        bool force = false, int latencyMs = 0, decimal costUsd = 0, string? lockedLayout = null)
+    {
+        double age = Age(now);
+        if (!force && Plan != null && age < 10) return Plan;
+        var ranked = Rank(frame, now);
+        string layout = lockedLayout ?? Layout(ranked.Select(x => x.Score).ToArray());
+        if (!force && Plan != null && age < 15 && ranked.Max(x => x.Score) < 8 &&
+            (Plan.Layout == layout || ranked.Max(x => x.Score) < 5)) return Plan;
+        int count = layout switch { "quad" => 4, "single" => 1, _ => 2 };
+        var slots = ranked.OrderByDescending(x => x.Wait >= 85).ThenByDescending(x => count > 1 && x.Score >= 4).Take(count)
+            .Select((x, i) => new Slot(x.Id, Shots[(sequence + i) % Shots.Length], x.Reason)).ToArray();
+        return Take(now, layout, slots, "rules-fallback", $"{reason}: {slots[0].Reason}",
+            latencyMs, costUsd, ranked[0].Id);
     }
 }
 

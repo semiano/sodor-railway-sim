@@ -33,7 +33,7 @@ public sealed class WorldService : BackgroundService
 
         """);
 
-    readonly Director director = new();
+    readonly BroadcastDesk director;
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Studio studio;
     readonly Ledger ledger;
@@ -41,26 +41,36 @@ public sealed class WorldService : BackgroundService
     readonly Booth booth = new();
     readonly Queue<string> memory = new();
     volatile Broadcast? plan;
-    long sequence;
+    long sequence, aiDecisions, fallbacks, repairs;
+    int lastLatency;
     Task<Commentary>? pending;
     double holdUntil;
     CancellationTokenSource? session;
     int Viewers => clients.Values.Count(c => c.Watching);
     public object Control => new { plan, decisions = log.Reverse(), viewers = Viewers, booth.Energy,
         budget = ledger.Read(), limit = Ledger.Limit, configured = studio.Enabled };
-    public string BroadcastMetrics => FormattableString.Invariant($"""
+    public string BroadcastMetrics => MetricsFor(ledger.Read());
+    string MetricsFor(Ledger.Entry budget) => FormattableString.Invariant($"""
         sodor_broadcast_viewers {Viewers}
         sodor_broadcast_energy {booth.Energy:F3}
-        sodor_broadcast_spend_usd {ledger.Read().Spent:F7}
-        sodor_broadcast_budget_reached {(ledger.Read().Reached ? 1 : 0)}
+        sodor_broadcast_spend_usd {budget.Spent:F9}
+        sodor_broadcast_budget_reached {(budget.Reached ? 1 : 0)}
         sodor_broadcast_lines_total {sequence}
+        sodor_director_ai_decisions {aiDecisions}
+        sodor_director_fallbacks {fallbacks}
+        sodor_director_repairs {repairs}
+        sodor_director_latency_ms {lastLatency}
+        sodor_director_spend_usd {budget.Director:F9}
+        sodor_commentary_spend_usd {budget.Commentary:F9}
+        sodor_tts_spend_usd {budget.Tts:F9}
 
         """);
 
-    public WorldService(IConfiguration config, Studio studio, Ledger ledger)
+    public WorldService(IConfiguration config, Studio studio, Ledger ledger, IDirectorBrain brain)
     {
         this.studio = studio;
         this.ledger = ledger;
+        director = new(brain, ledger);
         rate = config.GetValue("SODOR_TIME_SCALE", 1d);
         int hz = config.GetValue("SODOR_SNAPSHOT_HZ", 10);
         int max = config.GetValue("SODOR_MAX_CLIENTS", 16);
@@ -86,31 +96,23 @@ public sealed class WorldService : BackgroundService
     {
         var state = Snapshot.Capture(sim, Scale);
         double now = clock.Elapsed.TotalSeconds;
-        var current = plan != null && (pending != null || now < holdUntil) ? plan : director.Direct(state, now);
-        if (current != plan)
-        {
-            plan = current;
-            log.Enqueue(current);
-            if (log.Count > 20) log.TryDequeue(out _);
-            Console.WriteLine($"Director {current.Sequence}: {current.Layout} {string.Join(", ", current.Slots.Select(x => x.Target + ": " + x.Reason))}");
-            var bytes = Protocol.Encode("broadcast", sim.Ticks, current);
-            foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
-        }
-        var visible = current.Slots.Select(s => state.Vehicles.First(v => v.Id == s.Target)).ToArray();
         bool watching = Viewers > 0 && !paused;
         if (!watching)
         {
             session?.Cancel();
             session?.Dispose();
             session = null;
+            pending = null;
+            holdUntil = 0;
             booth.Poll(now, false, []);
         }
+        else session ??= new();
         if (pending is { IsCompleted: true })
         {
             if (session != null && pending.IsCompletedSuccessfully)
             {
                 var line = pending.Result;
-                memory.Enqueue(line.Text);
+                memory.Enqueue($"{line.Speaker}: {line.Text}");
                 holdUntil = now + line.Duration;
                 if (memory.Count > 6) memory.Dequeue();
                 booth.Finish(now, line.Duration);
@@ -119,22 +121,40 @@ public sealed class WorldService : BackgroundService
             }
             pending = null;
         }
-        if (watching && pending == null)
+        var current = director.Poll(state, now, session?.Token, pending != null || now < holdUntil, booth.Energy, memory);
+        if (current != plan)
         {
-            session ??= new();
+            plan = current;
+            if (current.Source == "ai") aiDecisions++;
+            else if (current.Source == "rules-repair") repairs++;
+            else fallbacks++;
+            lastLatency = current.LatencyMs;
+            log.Enqueue(current);
+            if (log.Count > 20) log.TryDequeue(out _);
+            Console.WriteLine($"Director {JsonSerializer.Serialize(current, Protocol.Json)}");
+            var bytes = Protocol.Encode("broadcast", sim.Ticks, current);
+            foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
+        }
+        if (session != null && pending == null && !director.AwaitingDirection && director.Cue?.Speaker != "silence")
+        {
+            var visible = current.Slots.Select(s => state.Vehicles.First(v => v.Id == s.Target)).ToArray();
             var events = state.Events.Where(e => state.SimTime - e.Tick * Simulation.Dt < 10 &&
                 Director.Heat(e.Kind) > 0 && visible.Any(v => e.Text.Contains(v.Name))).ToArray();
             if (booth.Poll(now, true, events) is Cue cue)
             {
                 var token = session.Token;
                 var id = ++sequence;
-                pending = Task.Run(() => Produce(id, cue, visible, events, token));
+                var direction = director.ConsumeCue();
+                if (direction != null) cue = cue with { Speaker = direction.Speaker };
+                var recent = memory.ToArray();
+                pending = Task.Run(() => Produce(id, cue, visible, events, direction, recent, token));
             }
         }
         return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
     }
 
-    async Task<Commentary> Produce(long id, Cue cue, VehicleState[] visible, RailEvent[] events, CancellationToken token)
+    async Task<Commentary> Produce(long id, Cue cue, VehicleState[] visible, RailEvent[] events,
+        Direction? direction, string[] recent, CancellationToken token)
     {
         try
         {
@@ -145,11 +165,11 @@ public sealed class WorldService : BackgroundService
                 {
                     onScreen = visible.Select(v => new { v.Name, job = v.Duty?.Name, action = v.Duty?.Action,
                         place = RailwayLanguage.Place(v.Duty?.Target ?? ""), speedMps = Math.Round(v.Speed, 1),
-                        thought = cue.Speaker == "narrator" && !memory.Any(m => m.Contains(v.Name)) ? v.Thought : null }),
-                    events, recentLines = memory
+                        thought = cue.Speaker == "narrator" && !recent.Any(m => m.Contains(v.Name)) ? v.Thought : null }),
+                    events, recentLines = recent, angle = direction?.Angle
                 });
-                var text = await studio.Write(role, context, cue.Words, token);
-                if (text != null && !memory.Contains(text) && !token.IsCancellationRequested)
+                var text = direction?.Line ?? await studio.Write(role, context, cue.Words, token);
+                if (text != null && !recent.Any(m => m.EndsWith(": " + text, StringComparison.Ordinal)) && !token.IsCancellationRequested)
                 {
                     var clip = await studio.Speak(role, text, token);
                     if (clip != null) return new(id, cue.Speaker, text, $"/api/audio/{clip.Value.Id}.mp3",

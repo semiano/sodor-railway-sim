@@ -1,0 +1,266 @@
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using SodorSim.Core;
+using SodorSim.Server;
+
+public sealed class DirectorTests : IDisposable
+{
+    static readonly Direction Pick = new("split2", [new("bertie", "Cab-side"), new("thomas", "Overhead")],
+        "Contrast road and rail.", "thin_controller", "Compare the two routes", "Bertie has no rails to follow!");
+    readonly Snapshot frame = Snapshot.Capture(new(new Railway()), 1);
+    readonly string folder = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString());
+    Ledger Ledger => new(folder, TimeProvider.System);
+    public void Dispose() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+
+    sealed class Brain : IDirectorBrain
+    {
+        public bool Enabled { get; init; } = true;
+        public int Calls;
+        public Func<Task<BrainResult>> Answer { get; init; } = () => Task.FromResult(new BrainResult(Pick, .003m));
+        public Task<BrainResult> Decide(Situation scene, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            return Answer();
+        }
+    }
+
+    Broadcast Poll(BroadcastDesk desk, double now, Snapshot? state = null) =>
+        desk.Poll(state ?? frame, now, CancellationToken.None, false, 1, []);
+
+    async Task<Broadcast> Cut(BroadcastDesk desk, double now, Snapshot? state = null)
+    {
+        var plan = Poll(desk, now, state);
+        for (int i = 0; desk.AwaitingDirection && i < 100; i++)
+        {
+            await Task.Delay(5);
+            plan = Poll(desk, now + .1, state);
+        }
+        Assert.False(desk.AwaitingDirection);
+        return plan;
+    }
+
+    [Fact]
+    public async Task AIDirectsBothPanesAndNonUrgentEventCannotCutInsideHold()
+    {
+        var brain = new Brain();
+        var desk = new BroadcastDesk(brain, Ledger);
+        Poll(desk, 0);
+        var plan = await Cut(desk, 5);
+        Assert.Equal("ai", plan.Source);
+        Assert.Equal("split", plan.Layout);
+        Assert.Equal(Pick.Panes, plan.Slots.Select(s => new Pane(s.Target, s.Shot)));
+        Assert.Equal(Pick, desk.ConsumeCue());
+        Assert.Null(desk.ConsumeCue());
+        Assert.Same(plan, Poll(desk, 8, frame with { Events = [new("coupling", "Toby", 1)] }));
+        Assert.Equal(1, brain.Calls);
+    }
+
+    [Fact]
+    public async Task UrgentInterruptCanChangeFocusButNotFlashBetweenLayouts()
+    {
+        var next = Pick;
+        var brain = new Brain { Answer = () => Task.FromResult(new BrainResult(next, 0)) };
+        var desk = new BroadcastDesk(brain, Ledger);
+        Poll(desk, 0);
+        var first = await Cut(desk, 5);
+        next = Pick with { Layout = "single", Panes = [new("toby", "Chase")] };
+        var changed = await Cut(desk, 9.1, frame with { Events = [new("bump", "Toby", 1)] });
+        Assert.Equal("rules-repair", changed.Source);
+        Assert.Equal(first.Layout, changed.Layout);
+        Assert.Equal("toby", changed.Slots[0].Target);
+        Assert.Equal(2, changed.Slots.Length);
+        Assert.Null(desk.Cue);
+    }
+
+    [Theory]
+    [InlineData("unknown", "Trackside", "single")]
+    [InlineData("bertie", "Trackside", "quad")]
+    [InlineData("bertie", "Panorama", "single")]
+    [InlineData("bertie", "Trackside", "split2")]
+    public async Task InvalidPlansNeverReachViewers(string subject, string shot, string layout)
+    {
+        Pane pane = new(subject, shot);
+        var bad = Pick with { Layout = layout, Panes = layout == "split2" ? [pane, pane] : [pane] };
+        var brain = new Brain { Answer = () => Task.FromResult(new BrainResult(bad, .002m)) };
+        var desk = new BroadcastDesk(brain, Ledger);
+        Poll(desk, 0);
+        var plan = await Cut(desk, 5);
+        Assert.Equal("rules-fallback", plan.Source);
+        Assert.Equal(.002m, plan.CostUsd);
+        Assert.Null(desk.Cue);
+    }
+
+    [Fact]
+    public async Task WorkerCannotBlockTheWorldOrApplyLateOutput()
+    {
+        var response = new TaskCompletionSource<BrainResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var brain = new Brain { Answer = () => response.Task };
+        var desk = new BroadcastDesk(brain, Ledger);
+        var initial = Poll(desk, 0);
+        try
+        {
+            var work = Task.Run(() =>
+            {
+                for (int i = 50; i < 90; i++) Assert.Same(initial, Poll(desk, i / 10d));
+                return Poll(desk, 9.5);
+            });
+            var fallback = await work.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal("rules-fallback", fallback.Source);
+            Assert.Contains("Timeout", fallback.Rationale);
+            response.SetResult(new(Pick, 0));
+            Assert.Same(fallback, Poll(desk, 10));
+        }
+        finally { response.TrySetCanceled(); }
+    }
+
+    [Fact]
+    public async Task FastForwardDiscardsStaleReport()
+    {
+        var desk = new BroadcastDesk(new Brain(), Ledger);
+        Poll(desk, 0);
+        Poll(desk, 5);
+        var plan = await Cut(desk, 5.5, frame with { SimTime = 30 });
+        Assert.Equal("rules-fallback", plan.Source);
+        Assert.Contains("Stale", plan.Rationale);
+    }
+
+    [Fact]
+    public async Task ProviderErrorFallsBack()
+    {
+        var desk = new BroadcastDesk(new Brain { Answer = () => throw new HttpRequestException() }, Ledger);
+        Poll(desk, 0);
+        var plan = await Cut(desk, 5);
+        Assert.Equal("rules-fallback", plan.Source);
+        Assert.Contains("Provider error", plan.Rationale);
+    }
+
+    [Fact]
+    public void NoKeyNoViewerOrProtectedVoiceBudgetNeverDispatch()
+    {
+        var noKey = new Brain { Enabled = false };
+        var desk = new BroadcastDesk(noKey, Ledger);
+        Poll(desk, 0);
+        Assert.Contains("No key", Poll(desk, 15).Rationale);
+        Assert.Equal(0, noKey.Calls);
+        var brain = new Brain();
+        var ledger = Ledger;
+        desk = new(brain, ledger);
+        desk.Poll(frame, 0, null, false, 1, []);
+        desk.Poll(frame, 30, null, false, 1, []);
+        Assert.NotNull(ledger.Reserve(Ledger.Limit - Ledger.VoiceReserve));
+        Assert.Contains("Voice reserve", Poll(desk, 45).Rationale);
+        Assert.False(ledger.Read().Reached);
+        Assert.NotNull(ledger.Reserve(Ledger.VoiceReserve));
+        ledger.Settle(ledger.Read().Date, Ledger.VoiceReserve, Ledger.VoiceReserve);
+        Assert.Contains("Budget reached", Poll(desk, 60).Rationale);
+        Assert.Equal(0, brain.Calls);
+    }
+
+    [Fact]
+    public async Task RepeatingTheSamePairForcesAnOverdueSubjectOnScreen()
+    {
+        var desk = new BroadcastDesk(new Brain(), Ledger);
+        Poll(desk, 0);
+        await Cut(desk, 5);
+        Poll(desk, 6);
+        var plan = await Cut(desk, 92);
+        Assert.Equal("rules-repair", plan.Source);
+        Assert.Contains("Airtime", plan.Rationale);
+        Assert.Contains(plan.Slots, slot => !Pick.Panes.Any(p => p.Target == slot.Target));
+        Assert.Null(desk.Cue);
+    }
+
+    sealed class Provider : HttpMessageHandler
+    {
+        public string? Body;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Body = await request.Content!.ReadAsStringAsync(token);
+            var content = JsonSerializer.Serialize(Pick, Protocol.Json);
+            return new() { Content = JsonContent.Create(new
+            {
+                usage = new { prompt_tokens = 300, completion_tokens = 100 },
+                choices = new[] { new { message = new { content } } }
+            }) };
+        }
+    }
+
+    [Fact]
+    public async Task StrictDecisionUsesSharedPersistentBudgetAndOneCallForLine()
+    {
+        var provider = new Provider();
+        var studio = new Studio(new(provider), Ledger, new(TimeProvider.System), "test-credential", null);
+        var desk = new BroadcastDesk(studio, Ledger);
+        Poll(desk, 0);
+        var plan = await Cut(desk, 5);
+        Assert.Equal("ai", plan.Source);
+        Assert.Equal(Pick.Line, desk.Cue?.Line);
+        using var request = JsonDocument.Parse(provider.Body!);
+        var schema = request.RootElement.GetProperty("response_format").GetProperty("json_schema");
+        Assert.True(schema.GetProperty("strict").GetBoolean());
+        Assert.Equal(.0016m, plan.CostUsd);
+        var budget = Ledger.Read();
+        Assert.Equal(plan.CostUsd, budget.Director);
+        Assert.Equal(budget.Spent, budget.Director);
+        Assert.Equal(0, budget.Commentary);
+    }
+
+    sealed class Speech : HttpMessageHandler
+    {
+        public readonly List<string> Requests = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests.Add(await request.Content!.ReadAsStringAsync(token));
+            var audio = new byte[48000];
+            "ID3"u8.CopyTo(audio);
+            return new() { Content = new ByteArrayContent(audio) };
+        }
+    }
+
+    [Fact]
+    public async Task ServerSendsBundledLineStraightToSelectedVoice()
+    {
+        var brain = new Brain();
+        var speech = new Speech();
+        var ledger = Ledger;
+        var studio = new Studio(new(speech), ledger, new(TimeProvider.System), "test-credential", null);
+        await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton(ledger);
+                services.AddSingleton(studio);
+                services.AddSingleton<IDirectorBrain>(brain);
+            }));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var token = timeout.Token;
+        using var socket = await app.Server.CreateWebSocketClient().ConnectAsync(new("ws://localhost/ws"), token);
+        await socket.SendAsync("broadcast"u8.ToArray(), WebSocketMessageType.Text, true, token);
+        var buffer = new byte[500_000];
+        while (true)
+        {
+            int n = 0;
+            WebSocketReceiveResult part;
+            do
+            {
+                part = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, n, buffer.Length - n), token);
+                n += part.Count;
+            } while (!part.EndOfMessage);
+            var packet = JsonSerializer.Deserialize<Envelope<JsonElement>>(buffer.AsSpan(0, n), Protocol.Json)!;
+            if (packet.Type != "commentary") continue;
+            Assert.Equal("thin_controller", packet.Data.GetProperty("speaker").GetString());
+            Assert.Equal(Pick.Line, packet.Data.GetProperty("text").GetString());
+            Assert.NotNull(packet.Data.GetProperty("audioUrl").GetString());
+            using var body = JsonDocument.Parse(Assert.Single(speech.Requests));
+            Assert.Equal(studio.Roles[Pick.Speaker].Voice, body.RootElement.GetProperty("voice").GetString());
+            Assert.Equal(Pick.Line, body.RootElement.GetProperty("input").GetString());
+            Assert.Equal(1, brain.Calls);
+            Assert.Equal(0, ledger.Read().Commentary);
+            Assert.True(ledger.Read().Tts > 0);
+            break;
+        }
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, token);
+    }
+}

@@ -14,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(ledger);
 builder.Services.AddSingleton(clips);
 builder.Services.AddSingleton(Studio.Create(ledger, clips));
+builder.Services.AddSingleton<IDirectorBrain>(sp => sp.GetRequiredService<Studio>());
 builder.Services.AddSingleton<WorldService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WorldService>());
 var app = builder.Build();
