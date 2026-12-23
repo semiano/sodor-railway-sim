@@ -129,14 +129,15 @@ sealed class RollingView
         Mesh(parent, new CylinderMesh { TopRadius = r, BottomRadius = r, Height = length, RadialSegments = 24 }, center, color);
         if (axis != Vector3.Up) parent.GetChild<Node3D>(-1).Rotate(axis, Mathf.Pi / 2);
     }
-    public void Update(Vehicle v, Point origin, double travel, double exhaust)
+    public void Update(VehicleState v, Point origin, double travel)
     {
-        root.Position = (v.Pose.Position - origin).Vec();
-        root.Basis = new Basis(Vector3.Up, -(float)v.Pose.Yaw) * new Basis(Vector3.Back, (float)v.Pose.Grade);
-        if (v.Moving) wheelAngle -= travel / radius;
+        root.Position = (v.Position - origin).Vec();
+        root.Basis = new Basis(Vector3.Up, -(float)v.Heading) * new Basis(Vector3.Back, (float)v.Grade);
+        if (v.Consist != null) wheelAngle -= travel / radius;
         foreach (var axle in wheels) axle.Rotation = Vector3.Back * (float)(wheelAngle % Math.Tau);
         if (smoke != null)
         {
+            double exhaust = v.Steam?.ExhaustRate ?? 0;
             smoke.Emitting = exhaust > .001;
             smoke.InitialVelocityMax = 2.3f + (float)exhaust;
             smoke.ScaleAmountMax = .37f + Math.Min(1.1f, (float)exhaust * .42f);

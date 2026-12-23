@@ -1,7 +1,6 @@
 using Godot;
 using SodorSim.Core;
 using Point = SodorSim.Core.Point;
-using Dispatcher = SodorSim.Core.Dispatcher;
 
 namespace Branchworks;
 
@@ -50,7 +49,7 @@ sealed class Scenery(Node3D parent, Railway rail)
         }
     }
     static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
-    public void Stream(Point camera, Point origin, Dispatcher dispatcher, string engine)
+    public void Stream(Point camera, Point origin, string[] granted)
     {
         var center = new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size));
         bool Near(Vector2I id) => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1;
@@ -72,7 +71,7 @@ sealed class Scenery(Node3D parent, Railway rail)
         }
         foreach (var group in semaphores.Values)
             foreach (var (arm, block) in group)
-                arm.Rotation = new(dispatcher.Owns(engine, block) ? -.7f : 0, 0, 0);
+                arm.Rotation = new(granted.Contains(block) ? -.7f : 0, 0, 0);
         for (int radius = 0; radius <= 1; radius++)
             for (int x = -radius; x <= radius; x++)
                 for (int z = -radius; z <= radius; z++)
