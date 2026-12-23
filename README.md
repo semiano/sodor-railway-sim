@@ -1,15 +1,31 @@
 # Branchworks · Morning Local
 
-An observer-only Windows railway pilot in Godot 4 .NET and C#. Start at
+An observer-only railway pilot with a Linux .NET server, browser dashboard
+and standalone or connected Godot 4 .NET desktop viewer. Start at
 08:00 at Knapford. Watch **Thomas** take **Annie** and **Clarabel** through Dryaw,
 Toryreck, Elsbridge and Hackenbeck to Ffarquhar. The crew detaches the
 coaches, runs round the loop, pushes two stone-loaded Troublesome Trucks to the delivery
-siding and stables. The service then rests; restart for another run.
+siding and stables. After the yard layover the crew returns the wagons,
+collects the coaches and works back to Knapford. The 90-minute diagram repeats.
 
 The timetable uses the same roster as the catalogue. The vehicles are
 original faceless primitives on an estimated alignment.
 One world unit is one metre; track gauge is 1,435 mm. See
 [sources and estimates](docs/SOURCES_AND_PROVENANCE.md).
+
+## Run the shared world
+
+From the repository root with Docker Desktop in Linux container mode:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+Open [the dashboard](http://localhost:8080). The server runs without viewers;
+the host port is published on IPv4 loopback only. No GPU or Godot install is
+needed for this mode. See [runtime and protocol](docs/RUNTIME.md) for
+configuration, operations and the path to public hosting.
 
 ## Build and run
 
@@ -23,10 +39,12 @@ From the repository root in PowerShell:
 ```powershell
 dotnet build .\SodorSim.sln
 dotnet test .\SodorSim.sln
-dotnet run --project .\tools\SodorSim.Headless -- 1
+dotnet run --project .\tools\SodorSim.Headless -- 6
 dotnet build .\godot\SodorPilot.csproj
 $editor = (Get-Command Godot_v4.8-stable_mono_win64_console.exe).Source
 & $editor --headless --path godot --editor --quit-after 180
+& $editor --path godot -- --server ws://localhost:8080/ws
+# Or, standalone (leave SODOR_SERVER unset):
 & $editor --path godot
 ```
 
@@ -34,7 +52,8 @@ Put the editor directory on PATH or assign `$editor` its full path.
 Alternatively import `godot/project.godot` into the .NET editor and press
 F5. Keep `data` and `data_packs` alongside `godot`. The runner argument is
 simulation hours. It prints actual arrivals, deviation in seconds, boiler
-range, conflicts and memories. One hour or more requires both jobs complete.
+range, conflicts and memories. A six-hour run checks four round trips,
+40 passenger stops and four deliveries. The one-hour shunt check still works.
 For a quick accelerated smoke test:
 
 ```powershell
@@ -54,7 +73,7 @@ For a desktop capture on frame 150, run
 | F2 | Automatic cinematic shots |
 | Tab / Shift+Tab | Next / previous subject: Thomas, Annie, Clarabel (also when parked) |
 | J | Cycle duty cameras, including previews of upcoming locations |
-| + / − | Double / halve time, 0.25× through 64× |
+| + / − | Standalone only: double / halve time, 0.25× through 64× |
 | H / F11 | Toggle instruments / fullscreen |
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
