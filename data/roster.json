@@ -7,10 +7,37 @@
     "confidence": "estimate",
     "provenance": "rws",
     "personality": {
-      "traits": "eager, impulsive",
+      "traits": "cheeky, eager, fussy about lateness",
       "style": "quick questions",
-      "goal": "win independent work",
+      "goal": "keep ahead of the clock",
       "provenance": "original"
+    },
+    "kind": "engine",
+    "length": 10.147,
+    "width": 2.591,
+    "height": 3.81,
+    "mass": 54400,
+    "adhesiveMass": 54400,
+    "cylinders": 2,
+    "cylinder": 0.4445,
+    "stroke": 0.6604,
+    "wheel": 1.3716,
+    "pressure": 1172109,
+    "waterCapacity": 5710,
+    "coalCapacity": 2500,
+    "specConfidence": {
+      "length": "documented",
+      "width": "documented",
+      "height": "documented",
+      "mass": "documented",
+      "adhesiveMass": "documented",
+      "cylinders": "documented",
+      "cylinder": "documented",
+      "stroke": "documented",
+      "wheel": "documented",
+      "pressure": "documented",
+      "waterCapacity": "documented",
+      "coalCapacity": "documented"
     }
   },
   {
@@ -259,10 +286,21 @@
     "confidence": "estimate",
     "provenance": "rws",
     "personality": {
-      "traits": "watchful, mature",
+      "traits": "watchful, gentle, motherly",
       "style": "gentle cautions",
       "goal": "steady departures",
       "provenance": "original"
+    },
+    "kind": "coach",
+    "length": 15,
+    "width": 2.75,
+    "height": 3.7,
+    "mass": 23000,
+    "specConfidence": {
+      "length": "estimate",
+      "width": "estimate",
+      "height": "estimate",
+      "mass": "estimate"
     }
   },
   {
@@ -273,10 +311,21 @@
     "confidence": "estimate",
     "provenance": "rws",
     "personality": {
-      "traits": "attentive, sociable",
+      "traits": "attentive, gentle, motherly",
       "style": "rearward reports",
       "goal": "guard the tail",
       "provenance": "original"
+    },
+    "kind": "coach",
+    "length": 15,
+    "width": 2.75,
+    "height": 3.7,
+    "mass": 24000,
+    "specConfidence": {
+      "length": "estimate",
+      "width": "estimate",
+      "height": "estimate",
+      "mass": "estimate"
     }
   },
   {
@@ -305,7 +354,13 @@
       "style": "group muttering",
       "goal": "disrupt routines",
       "provenance": "original"
-    }
+    },
+    "kind": "truck",
+    "instances": ["troublesome_truck_1", "troublesome_truck_2"],
+    "length": 6,
+    "width": 2.45,
+    "height": 2.5,
+    "mass": 17000
   },
   {
     "id": "bertie",
@@ -460,104 +515,5 @@
       "goal": "pass down experience",
       "provenance": "original"
     }
-  },
-  {
-    "id": "alder",
-    "name": "Alder",
-    "prototype": "works tank 0-6-0T",
-    "prototypeProvenance": "original",
-    "confidence": "estimate",
-    "provenance": "original",
-    "personality": {
-      "traits": "punctual, attentive",
-      "style": "brief",
-      "goal": "make every connection",
-      "provenance": "original"
-    },
-    "kind": "engine",
-    "length": 9.6,
-    "width": 2.7,
-    "height": 3.9,
-    "mass": 48000,
-    "cylinder": 0.43,
-    "stroke": 0.61,
-    "wheel": 1.37,
-    "pressure": 1150000
-  },
-  {
-    "id": "elm",
-    "name": "Elm",
-    "prototype": "bogie coach",
-    "prototypeProvenance": "original",
-    "confidence": "estimate",
-    "provenance": "original",
-    "personality": {
-      "traits": "calm, patient",
-      "style": "soft",
-      "goal": "carry commuters",
-      "provenance": "original"
-    },
-    "kind": "coach",
-    "length": 15,
-    "width": 2.75,
-    "height": 3.7,
-    "mass": 23000
-  },
-  {
-    "id": "ash",
-    "name": "Ash",
-    "prototype": "brake coach",
-    "prototypeProvenance": "original",
-    "confidence": "estimate",
-    "provenance": "original",
-    "personality": {
-      "traits": "alert, steady",
-      "style": "clear",
-      "goal": "check the rear",
-      "provenance": "original"
-    },
-    "kind": "coach",
-    "length": 15,
-    "width": 2.75,
-    "height": 3.7,
-    "mass": 24000
-  },
-  {
-    "id": "hopper1",
-    "name": "Hopper1",
-    "prototype": "stone wagon",
-    "prototypeProvenance": "original",
-    "confidence": "estimate",
-    "provenance": "original",
-    "personality": {
-      "traits": "quiet, robust",
-      "style": "terse",
-      "goal": "deliver ballast",
-      "provenance": "original"
-    },
-    "kind": "truck",
-    "length": 6,
-    "width": 2.45,
-    "height": 2.5,
-    "mass": 17000
-  },
-  {
-    "id": "hopper2",
-    "name": "Hopper2",
-    "prototype": "stone wagon",
-    "prototypeProvenance": "original",
-    "confidence": "estimate",
-    "provenance": "original",
-    "personality": {
-      "traits": "steady, robust",
-      "style": "terse",
-      "goal": "deliver stone",
-      "provenance": "original"
-    },
-    "kind": "truck",
-    "length": 6,
-    "width": 2.45,
-    "height": 2.5,
-    "mass": 17000
   }
 ]

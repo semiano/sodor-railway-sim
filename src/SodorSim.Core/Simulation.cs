@@ -26,6 +26,7 @@ public sealed class Simulation
         .Concat(Train.Offsets().Select(o => new Vehicle(o.vehicle, path.Sample(Distance + o.offset), true)));
     readonly Dictionary<string, (Stock Stock, RailPath Path, double S)> parked = new();
     readonly Stock engine;
+    readonly IConversationProvider coachSpeech = new LocalConversation();
     RailPath path;
     int granted = -1;
     double fraction;
@@ -48,7 +49,7 @@ public sealed class Simulation
             parked.Add(id, (truck, siding, start + truck.Length / 2));
             start += truck.Length;
         }
-        Bus.Send(new("Control", engine.Id, "Morning local, then the stone wagons"));
+        Bus.Send(new("Control", engine.Id, $"{string.Join(", ", Train.Vehicles.Select(v => v.Name))}: morning local, then the stone wagons"));
         Agent.Request(Dispatcher, Footprint());
         Dispatcher.Report(engine.Id, Footprint());
     }
@@ -111,7 +112,15 @@ public sealed class Simulation
             Train.Hold();
             switch (step.Action)
             {
-                case "stop": Stops.Add(new(step.Target, Time, step.Due)); break;
+                case "stop":
+                    if (Train.Vehicles.Count > 1)
+                    {
+                        var coach = Train.Vehicles[1 + Stops.Count % (Train.Vehicles.Count - 1)];
+                        string line = coachSpeech.Say(coach.Personality, step.Target).GetAwaiter().GetResult();
+                        Bus.Send(new(coach.Name, engine.Id, line));
+                    }
+                    Stops.Add(new(step.Target, Time, step.Due));
+                    break;
                 case "drop":
                 case "detach":
                     foreach (var (v, offset) in Train.Offsets().Skip(1)) parked.Add(v.Id, (v, path, Distance + offset));

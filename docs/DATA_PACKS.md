@@ -6,8 +6,8 @@ under `data_packs` at the repository root, e.g.:
 ```json
 {
   "assets": {
-    "alder": {"provenance":"original","model":"stock/tank.glb"},
-    "elm": {"provenance":"original","texture":"paint/teak.png"}
+    "thomas": {"provenance":"original","model":"stock/tank.glb"},
+    "annie": {"provenance":"original","texture":"paint/teak.png"}
   }
 }
 ```

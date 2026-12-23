@@ -5,7 +5,9 @@ namespace SodorSim.Core;
 public record Personality(string Traits, string Style, string Goal, string Provenance);
 public record Stock(string Id, string Name, string Prototype, Personality Personality, string Provenance,
     string Confidence, string? Kind, double Length, double Width, double Height, double Mass,
-    double Cylinder, double Stroke, double Wheel, double Pressure);
+    double Cylinder, double Stroke, double Wheel, double Pressure,
+    double AdhesiveMass, int Cylinders, double WaterCapacity, double CoalCapacity,
+    string[]? Instances, Dictionary<string, string>? SpecConfidence);
 public record Location(string Id, double X, double Y, double Z, bool Station, string Provenance, string Confidence)
 {
     public Point Position => new(X, Y, Z);
@@ -31,7 +33,11 @@ public sealed class Railway
         root ??= AppContext.BaseDirectory;
         T Read<T>(string file) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(root, file)),
             new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidDataException(file);
-        Roster = Read<Stock[]>("data/roster.json").ToDictionary(s => s.Id);
+        var catalogue = Read<Stock[]>("data/roster.json");
+        Roster = catalogue.ToDictionary(s => s.Id);
+        foreach (var stock in catalogue)
+            foreach (var (id, index) in (stock.Instances ?? []).Select((id, index) => (id, index)))
+                Roster.Add(id, stock with { Id = id, Name = $"{stock.Name} #{index + 1}", Instances = null });
         Schedule = Read<Schedule>($"data/{timetableId}.json");
         Route = Read<Route>($"data/routes/{routeId}.json");
         var nodes = Route.Nodes.ToDictionary(n => n.Id);

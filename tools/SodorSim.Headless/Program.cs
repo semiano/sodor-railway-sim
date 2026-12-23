@@ -4,6 +4,9 @@ using System.Globalization;
 double hours = args.Length == 0 ? 1 : double.Parse(args[0], CultureInfo.InvariantCulture);
 if (!double.IsFinite(hours) || hours <= 0) return 2;
 var sim = new Simulation(new Railway());
+Console.WriteLine($"Morning local: {string.Join(", ", sim.Train.Vehicles.Select(v => v.Name))}");
+Console.WriteLine($"Stone yard: {string.Join(", ", sim.Data.Schedule.Trucks.Select(id => sim.Data.Roster[id].Name))}");
+sim.Bus.Sent += message => Console.WriteLine($"{message.From}: {message.Text}");
 double low = sim.Steam.Pressure, high = low;
 for (long i = 0; i < hours * 3600 / Simulation.Dt; i++)
 {
@@ -18,6 +21,7 @@ foreach (var stop in sim.Stops)
 Console.WriteLine($"{sim.Time:F1}s; stops {sim.Stops.Count}; pressure {low / 1000:F1}–{high / 1000:F1} kPa; block conflicts {sim.Dispatcher.Conflicts}");
 Console.WriteLine($"Shunt: {(sim.Finished ? "complete" : sim.Current!.Action)}; consist: {string.Join(", ", sim.Train.Vehicles.Select(v => v.Name))}");
 Console.WriteLine(string.Join("; ", sim.Agent.Highlights));
+Console.WriteLine(sim.Agent.Thought);
 var order = sim.Data.Route.Nodes.Where(n => n.Station).Select(n => n.Id);
 var drop = sim.Data.Schedule.Steps.Single(s => s.Action == "drop");
 double delivery = sim.Data.Route.Nodes.Single(n => n.Id == drop.Target).X;

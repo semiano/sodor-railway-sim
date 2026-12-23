@@ -1,13 +1,13 @@
 # Branchworks · Morning Local
 
 An observer-only Windows railway pilot in Godot 4 .NET and C#. Start at
-08:00 at Knapford. Watch **Alder** take **Elm** and **Ash** through Dryaw,
+08:00 at Knapford. Watch **Thomas** take **Annie** and **Clarabel** through Dryaw,
 Toryreck, Elsbridge and Hackenbeck to Ffarquhar. The crew detaches the
-coaches, runs round the loop, pushes two stone wagons to the delivery
+coaches, runs round the loop, pushes two stone-loaded Troublesome Trucks to the delivery
 siding and stables. The service then rests; restart for another run.
 
-This is an original fleet and estimated alignment, not a reproduction of
-protected characters or maps. The separate reference roster is data only.
+The timetable uses the same roster as the catalogue. The vehicles are
+original faceless primitives on an estimated alignment.
 One world unit is one metre; track gauge is 1,435 mm. See
 [sources and estimates](docs/SOURCES_AND_PROVENANCE.md).
 
@@ -41,6 +41,9 @@ For a quick accelerated smoke test:
 & $editor --headless --path godot --fixed-fps 30 --quit-after 850 -- --rate 64
 ```
 
+For a desktop capture on frame 150, run
+`& $editor --path godot --fixed-fps 60 -- --screenshot (Join-Path $PWD 'pilot.png')`.
+
 ## Camera and time
 
 | Input | Action |
@@ -48,8 +51,8 @@ For a quick accelerated smoke test:
 | F1 | Fly freely from the current shot |
 | WASD, Q/E, hold RMB | Move, descend/ascend, look around |
 | Shift / Ctrl, wheel | Fast / slow, adjust base speed |
-| F2 | Automatic cinematic engine shots |
-| Tab / Shift+Tab | Next / previous working engine (one in pilot) |
+| F2 | Automatic cinematic shots |
+| Tab / Shift+Tab | Next / previous subject: Thomas, Annie, Clarabel (also when parked) |
 | J | Cycle duty cameras, including previews of upcoming locations |
 | + / − | Double / halve time, 0.25× through 64× |
 | H / F11 | Toggle instruments / fullscreen |

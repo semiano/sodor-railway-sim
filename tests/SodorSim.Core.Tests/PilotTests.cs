@@ -6,6 +6,33 @@ public class PilotTests
     static Stock Engine => Rail.Roster[Rail.Schedule.Engine];
 
     [Fact]
+    public void PassengerCoachesReportToTheirEngineBeforeDetachment()
+    {
+        var sim = new Simulation(Rail);
+        Assert.Equal(new[] { "thomas", "annie", "clarabel" }, sim.Train.Vehicles.Select(v => v.Id));
+        var reports = new List<Message>();
+        sim.Bus.Sent += reports.Add;
+        for (int i = 0; i < 72000; i++) sim.Tick();
+        Assert.Equal(new[] { "Annie", "Clarabel", "Annie", "Clarabel", "Annie", "Clarabel" }, reports.Select(m => m.From));
+        Assert.All(reports, m =>
+        {
+            Assert.Equal("thomas", m.To);
+            Assert.Contains($"{m.From}: {m.Text}", sim.Agent.Memory);
+        });
+        Assert.StartsWith("Thomas:", sim.Agent.Thought);
+        Assert.Equal(Rail.Roster["troublesome_trucks"].Instances, Rail.Schedule.Trucks);
+    }
+
+    [Fact]
+    public void EngineUsesRosterSuppliesAndAdhesiveWeight()
+    {
+        var plant = new SteamPlant(Engine with { WaterCapacity = 3010, CoalCapacity = 2700, AdhesiveMass = 10000 });
+        Assert.Equal(3010, plant.Tank);
+        Assert.Equal(2700, plant.Coal);
+        Assert.Equal(.21 * 10000 * 9.81, plant.Advance(new(1, .75, 0, 0, false), 0, Simulation.Dt), 5);
+    }
+
+    [Fact]
     public void PressureGovernsEffort()
     {
         var boiler = new SteamPlant(Engine);

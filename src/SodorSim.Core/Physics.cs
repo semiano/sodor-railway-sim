@@ -7,15 +7,15 @@ public sealed class SteamPlant(Stock engine, double initialFire = 0.75)
     public double Fire { get; private set; } = initialFire;
     public double Pressure { get; private set; } = engine.Pressure * .94;
     public double Water { get; private set; } = 1700;
-    public double Tank { get; private set; } = 4200;
-    public double Coal { get; private set; } = 1600;
+    public double Tank { get; private set; } = engine.WaterCapacity;
+    public double Coal { get; private set; } = engine.CoalCapacity;
     public double Exhaust { get; private set; }
     public double Evaporation { get; private set; }
     public double Vent { get; private set; }
 
     public double Effort(double pressure, double regulator, double cutoff) =>
         .85 * pressure * engine.Cylinder * engine.Cylinder * engine.Stroke / engine.Wheel
-        * regulator * Math.Sqrt(cutoff / .75);
+        * (engine.Cylinders / 2.0) * regulator * Math.Sqrt(cutoff / .75);
 
     public double Advance(Controls crew, double speed, double dt)
     {
@@ -27,7 +27,7 @@ public sealed class SteamPlant(Stock engine, double initialFire = 0.75)
         Tank -= inject * dt;
         Evaporation = Math.Min(Water / dt, Math.Max(0, burn * 7.1 - .11 - inject * .09));
         Water += (inject - Evaporation) * dt;
-        double force = Water < 600 ? 0 : Math.Min(.21 * engine.Mass * 9.81, Effort(Pressure, crew.Regulator, crew.Cutoff));
+        double force = Water < 600 ? 0 : Math.Min(.21 * engine.AdhesiveMass * 9.81, Effort(Pressure, crew.Regulator, crew.Cutoff));
         Exhaust = force * (speed + 1.6) * (3.4 + crew.Cutoff * 2.3) / 1e6;
         // Effective pressure storage includes the heat capacity of the boiler water.
         double next = Pressure + (Evaporation - Exhaust - .12) * dt * 6700;

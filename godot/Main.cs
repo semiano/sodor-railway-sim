@@ -15,8 +15,9 @@ public partial class Main : Node3D
 	Point origin, eye, free, tripod;
 	Vector3 freeAngles;
 	string[] duties = [];
-	string[] engines = [];
-	int engineIndex, duty = -1, shot = -1;
+	string[] targets = [];
+	string passengerNames = "";
+	int targetIndex, duty = -1, shot = -1;
 	double idle, elapsed, timeout, previousTravel, rate = 1;
 	float speed = 14;
 	bool automatic = true, saver, previousMode;
@@ -32,7 +33,8 @@ public partial class Main : Node3D
 		sim = new(data);
 		landscape = new(this, data);
 		duties = data.Schedule.Steps.Select(s => s.Duty).Distinct().ToArray();
-		engines = sim.Vehicles.Where(v => v.Stock.Kind == "engine").Select(v => v.Stock.Id).ToArray();
+		targets = [data.Schedule.Engine, .. data.Schedule.Coaches];
+		passengerNames = string.Join("  ·  ", targets.Select(id => data.Roster[id].Name));
 		timeout = ProjectSettings.GetSetting("pilot/idle_seconds", 60.0).AsDouble();
 		foreach (var v in sim.Vehicles) fleet[v.Stock.Id] = new(this, v.Stock, data.Assets.GetValueOrDefault(v.Stock.Id));
 		var sky = new ProceduralSkyMaterial
@@ -67,11 +69,11 @@ public partial class Main : Node3D
 		AddChild(camera);
 		camera.Current = true;
 		AddChild(hud);
-		Panel(28, 28, 510, 152);
+		Panel(28, 28, 615, 173);
 		Text(title, 49, 43, 23, "f4cd80");
 		Text(stats, 49, 83, 17, "fff5df");
-		Panel(28, 777, 880, 90);
-		Text(thought, 49, 790, 19, "fff5df");
+		Panel(28, 748, 920, 119);
+		Text(thought, 49, 758, 19, "fff5df");
 		Text(hint, 49, 827, 15, "b6d8c7");
 		var args = OS.GetCmdlineUserArgs();
 		int i = Array.IndexOf(args, "--screenshot");
@@ -107,7 +109,7 @@ public partial class Main : Node3D
 					automatic = false; duty = -1; break;
 				case Key.F2: automatic = true; duty = -1; elapsed = 0; shot = -1; break;
 				case Key.Tab:
-					engineIndex = (engineIndex + (k.ShiftPressed ? -1 : 1) + engines.Length) % engines.Length;
+					targetIndex = (targetIndex + (k.ShiftPressed ? -1 : 1) + targets.Length) % targets.Length;
 					automatic = true; duty = -1; shot = -1; break;
 				case Key.J: duty = (duty + 1) % duties.Length; automatic = true; shot = -1; break;
 				case Key.F11:
@@ -142,7 +144,7 @@ public partial class Main : Node3D
 	Point Film(double dt)
 	{
 		elapsed += dt;
-		var vehicle = sim.Vehicles.First(v => v.Stock.Id == (duty >= 0 ? sim.Data.Schedule.Engine : engines[engineIndex]));
+		var vehicle = sim.Vehicles.First(v => v.Stock.Id == (duty >= 0 ? sim.Data.Schedule.Engine : targets[targetIndex]));
 		var p = vehicle.Pose;
 		var forward = new Point(Math.Cos(p.Yaw), p.Grade, Math.Sin(p.Yaw)) * sim.Direction;
 		var side = new Point(-Math.Sin(p.Yaw), 0, Math.Cos(p.Yaw));
@@ -162,7 +164,11 @@ public partial class Main : Node3D
 			4 => focus - forward * 5 - side * 5 + up * 1.8,
 			_ => focus + forward * 13 - side * 16 + up * 5
 		};
-		if (shot == 0) focus -= forward * 3;
+		if (shot == 0 && targetIndex == 0 && sim.Train.Vehicles.Any(v => v.Kind == "coach"))
+		{
+			eye = focus + forward * 9 - side * 24 + up * 7;
+			focus -= forward * 11;
+		}
 		if (duty >= 0)
 		{
 			var next = sim.Data.Schedule.Steps.Skip(sim.Agent.Index).FirstOrDefault(s => s.Duty == duties[duty]);
@@ -195,14 +201,15 @@ public partial class Main : Node3D
 		var step = sim.Current;
 		string mode = !automatic ? "FREE" : duty >= 0 ? duties[duty] : Shots[shot];
 		string clock = TimeSpan.FromHours(8).Add(TimeSpan.FromSeconds(sim.Time)).ToString(@"hh\:mm\:ss");
-		title.Text = $"{clock}    /    {sim.Train.Vehicles[0].Name.ToUpperInvariant()}    ·    {mode}   {rate}×";
+		var subject = automatic && duty < 0 ? targets[targetIndex] : sim.Data.Schedule.Engine;
+		title.Text = $"{clock}    /    {sim.Data.Roster[subject].Name.ToUpperInvariant()}    ·    {mode}   {rate}×";
 		string next = step == null ? "Stabled" : $"{step.Duty}  ›  {step.Action}  ·  {step.Target}";
 		if (step?.Action == "stop") next += $"   {Math.Max(0, sim.Time - step.Due):0}s late";
 		stats.Text = $"{sim.Train.Speed * 3.6:F1} km/h    {sim.Steam.Pressure / 1000:F0} kPa    Water {sim.Steam.Water:F0} L    Fire {sim.Steam.Fire:P0}\n" +
-			$"Regulator {sim.Crew.Regulator:P0}    Cutoff {sim.Crew.Cutoff:P0}    Crew: {sim.Agent.Mood}\n{next}";
-		thought.Text = sim.Agent.Thought;
+			$"Regulator {sim.Crew.Regulator:P0}    Cutoff {sim.Crew.Cutoff:P0}    Crew: {sim.Agent.Mood}\n{next}\nMorning local: {passengerNames}";
+		thought.Text = sim.Agent.Thought + (sim.Train.Vehicles.Any(v => v.Kind == "coach") ? "\n" + sim.Agent.LastMessage : "");
 		hint.Text = saver ? "SCREENSAVER    /    Any input to return" :
-			"F1  Free     F2  Cine     TAB  Engine     J  Duty     + / −  Time     H  Instruments     F11  Fullscreen";
+			"F1  Free     F2  Cine     TAB  Vehicle     J  Duty     + / −  Time     H  Instruments     F11  Fullscreen";
 		if (++frames == 150 && screenshot != null)
 		{
 			var image = GetViewport().GetTexture().GetImage();

@@ -29,15 +29,20 @@ The dispatcher assumes serial calls on the simulation thread.
 
 `EngineAgent` owns the plan cursor, departure gates, controls, event history
 and salient delays. Late running changes its speed margin. `MessageBus` routes
-controller or peer messages by ID. One agent works both duties in this slice.
-Seeded offline speech is presentation only; optional remote replies never
+controller or peer messages by recipient ID. Thomas works both duties.
+At passenger stops Annie and Clarabel alternate reports via the offline
+`IConversationProvider`; the engine remembers each report. Neither coach
+controls movement. The roster loader expands the `instances` on
+`troublesome_trucks` into separate vehicles sharing one specification.
+Seeded offline speech is presentation only; optional remote engine replies never
 modify physics. Set `RAIL_CHAT_ENABLED=1`, `RAIL_CHAT_URL` (full HTTPS chat
 completions endpoint or loopback), `RAIL_CHAT_MODEL`, and optionally
 `RAIL_CHAT_KEY` in the process environment. Only the event, style and goal
 are sent. Leave disabled for offline replay. Never persist credentials here.
 
 Cylinder force uses the 0.85 pressure formula, regulator and cutoff, capped
-by driven weight. A lumped boiler integrates heat from a finite fire, water
+by driven weight. The roster sets the starting tank and bunker contents;
+`Water` is boiler water, separate from the tank. A lumped boiler integrates heat from a finite fire, water
 injection, exhaust and safety-valve relief. Davis-like resistance, gradient,
 curvature and lagged vacuum brakes act on a rigid consist. Coupling checks
 buffer contact at rest. Final low-speed stops clamp to the marker; an

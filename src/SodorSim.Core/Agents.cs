@@ -45,7 +45,15 @@ public interface IConversationProvider
 public sealed class LocalConversation : IConversationProvider
 {
     public Task<string> Say(Personality profile, string situation, CancellationToken token = default) =>
-        Task.FromResult(profile.Style == "brief" ? $"{situation}. Aim: {profile.Goal}." : $"{situation}. Let's {profile.Goal}.");
+        Task.FromResult(profile.Style switch
+        {
+            "quick questions" when situation.Contains("late") => $"{situation}. Is that clock racing us again?",
+            "quick questions" => $"{situation}. Ready to beat the clock?",
+            "gentle cautions" => $"{situation}. Give the little ones time to settle, dear.",
+            "rearward reports" => $"{situation}. Everyone's snug at the back.",
+            "brief" => $"{situation}. Aim: {profile.Goal}.",
+            _ => $"{situation}. Let's {profile.Goal}."
+        });
 }
 public sealed class RemoteConversation : IConversationProvider
 {
@@ -90,6 +98,7 @@ public sealed class EngineAgent
     public List<string> Highlights { get; } = [];
     public string Mood { get; private set; } = "steady";
     public string Thought { get; private set; } = "Awaiting the road";
+    public string LastMessage { get; private set; } = "";
     public int Index { get; private set; }
     public double Release { get; private set; }
     public EngineAgent(Stock engine, MessageBus bus, int seed, IConversationProvider? speech = null)
@@ -98,7 +107,7 @@ public sealed class EngineAgent
         random = new(seed);
         this.speech = speech ?? (Environment.GetEnvironmentVariable("RAIL_CHAT_ENABLED") == "1" ?
             new RemoteConversation() : new LocalConversation());
-        bus.Sent += m => { if (m.To == engine.Id) Memory.Add(Thought = $"{m.From}: {m.Text}"); };
+        bus.Sent += m => { if (m.To == engine.Id) Memory.Add(LastMessage = $"{m.From}: {m.Text}"); };
     }
     public bool Request(Dispatcher dispatcher, IEnumerable<string> route) => dispatcher.Request(engine.Id, route);
     public void Arrive(Step step, double now)
@@ -106,11 +115,12 @@ public sealed class EngineAgent
         string note = $"{step.Target}: {step.Action}";
         if (step.Action == "stop" && now > step.Due + 10)
         {
-            Mood = engine.Personality.Traits.Contains("punctual") ? "fussy" : "concerned";
+            Mood = engine.Personality.Traits.Contains("fussy") ? "fussy" : "concerned";
+            note += $" ({now - step.Due:F0}s late)";
             Highlights.Add($"{step.Target} late by {now - step.Due:F0}s");
         }
         if (step.Action != "stop") Highlights.Add(note);
-        Memory.Add($"{now:F1}s {note}");
+        Memory.Add($"{now:F1}s {engine.Name}: {note}");
         _ = Speak(note + (random.Next(2) == 0 ? " — road checked" : " — crew ready"), Index);
         Release = Math.Max(now, step.Due) + step.Dwell;
         Index++;
@@ -118,7 +128,7 @@ public sealed class EngineAgent
     async Task Speak(string note, int index)
     {
         var line = await speech.Say(engine.Personality, note);
-        if (Index <= index + 1) Thought = line;
+        if (Index <= index + 1) Thought = $"{engine.Name}: {line}";
     }
     public Controls Plan(Perception p)
     {
