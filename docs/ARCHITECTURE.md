@@ -10,6 +10,28 @@ and [broadcast](BROADCAST.md) for the shared director and voice path.
 Time zero is 08:00. The core uses metres, seconds, kilograms, pascals and
 radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 
+## One director per world
+
+`WorldService.Capture` polls one `BroadcastDesk`, not one per client.
+It tracks watched airtime, new events, crossing ownership and shot age on
+the world thread. `Director.Rank` supplies hints. A single background
+`IDirectorBrain` request sees a frozen situation report, not mutable simulation
+state or sockets. `Studio` asks for a strict JSON picture, rationale and
+booth cue with a ready-to-speak sentence. The model picks every pane, not
+just the winning score. The tick polls completion; it never awaits a model.
+
+The desk checks the current world and timing before committing the plan.
+Repairs and unavailable, stale or rejected results use deterministic core
+rules. Commentary production and playback hold the picture. The last
+subscriber leaving or a pause cancels the session; a new audience cannot
+inherit a pending result. The desk sends one plan through the existing v3
+outboxes. Godot composes its own views and may override the layout locally.
+Embedded mode uses `Director.Direct` without a server, key or network.
+
+The single server ledger reserves and settles direction, additional writing
+and speech against the same daily limit. Direction slows first and then
+leaves a voice reserve. See [costs and credentials](BROADCAST.md#costs-and-credentials).
+
 ## Rail and authority
 
 Node IDs link directed edges. Each edge has one block; incident edges also

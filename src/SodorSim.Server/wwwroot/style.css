@@ -59,7 +59,11 @@ h1,h2 { font-family:Georgia,serif; letter-spacing:-.025em }
 .bar { background:#183b3d; color:#ffe5ad }
 .bar small { color:#d5eae3 }
 .desk { border-left:5px solid #cf9e55 !important }
-#decisions { height:90px }
-#decisions li { text-transform:capitalize }
+#decisions { height:302px; padding:0 16px }
+#decisions li b { display:inline-block; margin-right:9px; padding:2px 7px; border-radius:3px; background:#fae2b9; color:#60390e; font-size:11px }
+#decisions li b.ai { background:#12665b; color:#fff }
+#decisions p { text-transform:capitalize; font-weight:600; margin:3px 0 }
+#focus { margin:13px 15px; font:italic 17px/1.35 Georgia,serif; color:#255954 }
+.desk article { padding-block:12px }
 meter { width:36%; height:20px; accent-color:#168479 }
 #budget { font:600 17px Consolas,monospace }

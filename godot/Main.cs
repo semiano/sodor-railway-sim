@@ -15,7 +15,8 @@ public partial class Main : Node3D
 	StudioView[] feeds = [];
 	Soundstage audio = null!;
 	bool commentary=true, captions=true;
-	string? layoutLock, recording;
+	string? layoutLock, recording, waitForAiLayout;
+	int matchingFrames;
 	long lastPlan=-1;
 	string layout="single";
 	int remoteShot;
@@ -98,6 +99,7 @@ public partial class Main : Node3D
 		hud.AddChild(menu);
 		string? Option(string flag) => Array.IndexOf(args,flag) is int n && n>=0 && n+1<args.Length ? args[n+1] : null;
 		layoutLock=Option("--layout");
+		waitForAiLayout=Option("--wait-ai-layout") switch { "split2" => "split", var name => name };
 		recording=Option("--record");
 		menu.Visible=args.Contains("--settings");
 		int i = Array.IndexOf(args, "--screenshot");
@@ -411,8 +413,11 @@ public partial class Main : Node3D
 		graphics.Plate=camera.IsPositionBehind(marker)?null:camera.UnprojectPosition(marker);
 		graphics.QueueRedraw();
 		captionFrames=graphics.Line==null ? 0 : captionFrames+1;
-		if (++frames >= 150 && screenshot != null && (!OS.GetCmdlineUserArgs().Contains("--wait-line") || captionFrames>=10))
+		matchingFrames = plan?.Source=="ai" && plan.Layout==waitForAiLayout && layoutLock==null ? matchingFrames+1 : 0;
+		if (++frames >= 150 && screenshot != null && (waitForAiLayout==null || matchingFrames>=45)
+			&& (!OS.GetCmdlineUserArgs().Contains("--wait-line") || captionFrames>=10))
 		{
+			if (waitForAiLayout!=null) GD.Print($"Live AI plan #{plan!.Sequence}: {plan.Layout}");
 			var image = GetViewport().GetTexture().GetImage();
 			GD.Print($"Screenshot: {image.SavePng(screenshot)}");
 			GetTree().Quit();

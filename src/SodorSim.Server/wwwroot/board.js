@@ -130,16 +130,28 @@ requestAnimationFrame(draw);
 async function control() {
   try {
     const desk = await (await fetch("/api/broadcast", {cache:"no-store"})).json();
-    $("plan").textContent = `${desk.plan.layout.toUpperCase()}   /   ${desk.viewers} watching`;
+    const layout = d => d.layout === "split" ? "SPLIT2" : d.layout.toUpperCase();
+    $("plan").textContent = `${layout(desk.plan)}   /   ${desk.viewers} watching`;
     $("energy").value = desk.energy;
     $("budget").textContent = `$${desk.budget.spent.toFixed(4)} / $${desk.limit.toFixed(2)}`;
+    $("director-cost").textContent = `$${desk.budget.director.toFixed(5)}`;
+    $("writing-cost").textContent = `$${desk.budget.commentary.toFixed(5)}`;
+    $("speech-cost").textContent = `$${desk.budget.tts.toFixed(5)}`;
+    $("focus").textContent = `On air: ${desk.plan.slots[0].target} · ${desk.plan.slots[0].reason}`;
     $("mode").textContent = desk.budget.reached ? "Voice budget reached" :
       !desk.configured ? "Captions only" : desk.viewers ? "AI voices" : "Voice standby";
+    if ($("decisions").dataset.sequence === String(desk.plan.sequence)) return;
+    $("decisions").dataset.sequence = desk.plan.sequence;
     $("decisions").replaceChildren(...desk.decisions.map(d => {
       const line = document.createElement("li");
       const tag = document.createElement("time");
-      tag.textContent = `#${d.sequence}  ${d.layout.toUpperCase()}`;
-      line.append(tag, d.slots.map(s => `${s.target} · ${s.reason} (${s.shot})`).join("  /  "));
+      const badge = document.createElement("b");
+      badge.className = d.source;
+      badge.textContent = d.source === "ai" ? "AI" : d.source === "rules-repair" ? "RULES · REPAIR" : "RULES";
+      tag.textContent = `#${d.sequence}  ${layout(d)}  ·  ${d.latencyMs} ms  ·  $${d.costUsd.toFixed(5)}`;
+      const shots = document.createElement("p");
+      shots.textContent = d.slots.map(s => `${s.target} · ${s.shot}`).join("  /  ");
+      line.append(badge, tag, shots, d.rationale);
       return line;
     }));
   } catch { $("mode").textContent = "Desk offline"; }

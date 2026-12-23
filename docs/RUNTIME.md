@@ -120,7 +120,7 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
 {"v":3,"type":"world","tick":0,"data":{"route":{"nodes":[],"edges":[],"gauge":{"metres":1.435},"industries":[],"crossings":[]},"schedule":{"districts":[],"paths":{},"steps":[]},"roster":[],"blocks":[]}}
 {"v":3,"type":"snapshot","tick":120,"data":{"simTime":6,"timeScale":1,"conflicts":0,"crossingConflicts":0,"vehicles":[],"industries":[{"id":"Dairy","stock":7,"capacity":12,"delivered":0}],"crossings":[{"id":"MillGate","owner":null,"closed":false}],"jobs":[{"id":1,"type":"Passenger","from":"Knapford","to":"Ffarquhar","priority":10,"wagons":["annie","clarabel"],"status":"assigned","engine":"thomas"}],"events":[]}}
 {"v":3,"type":"event","tick":281,"data":{"kind":"departure","text":"Thomas for Dryaw","tick":281}}
-{"v":3,"type":"broadcast","tick":281,"data":{"sequence":2,"layout":"single","slots":[{"target":"thomas","shot":"Three-quarter","reason":"departure"}],"transition":"dissolve"}}
+{"v":3,"type":"broadcast","tick":281,"data":{"sequence":2,"layout":"single","slots":[{"target":"thomas","shot":"Three-quarter","reason":"Branch departure"}],"transition":"dissolve","source":"ai","rationale":"Stay with the departure before returning to the yard.","latencyMs":1520,"costUsd":0.0031,"ruleLeader":"percy"}}
 {"v":3,"type":"commentary","tick":330,"data":{"sequence":1,"speaker":"narrator","text":"The first departure stirred the hedgerows.","audioUrl":null,"duration":3.5,"priority":1}}
 ```
 
@@ -161,14 +161,28 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
 * `broadcast`: immediate current plan on subscription, then changes. Ordered
   slots, main first. Layout `single`, `pip`, `split` or `quad`; transition
   `cut` or `dissolve`. `shot` uses the six camera names in `Director.Shots`.
+  The AI and desk label a two-way split `split2`; v3 still sends `split`
+  so existing viewers need no major upgrade. Optional diagnostics are
+  `source` (`ai`, `rules-fallback`, `rules-repair`), `rationale`,
+  `latencyMs` (director request), `costUsd` (direction including cue,
+  not speech) and `ruleLeader` (highest-ranked heuristic suggestion).
+  Treat text as data. The first slot defines commentary focus.
 * `commentary`: future lines only. Sequence increases within a server run;
   reset on reconnect. Read in sequence without overlaps. `duration` is seconds;
   priority 2 breaks a quiet interval, 1 is ordinary. Fetch non-null
   `audioUrl` via same-origin `GET /api/audio/{id}.mp3`; on 404 use captions.
-  `GET /api/broadcast` reports plan, latest 20 decisions, viewers, energy,
-  configured flag, budget and limit. `/metrics` includes `sodor_broadcast_`
-  gauges `viewers`, `energy`, `spend_usd`, `budget_reached` and counter
-  `lines_total`. See [broadcast operations](BROADCAST.md).
+
+`GET /api/broadcast` reports plan, latest 20 decisions (newest first),
+viewers, energy, configured flag, budget and limit. Each committed plan
+also has a structured `Director` log entry. `/metrics` includes
+`sodor_broadcast_` gauges `viewers`, `energy`, `spend_usd`, `budget_reached`
+and counter `lines_total`. `sodor_director_ai_decisions`,
+`sodor_director_fallbacks` and `sodor_director_repairs` count committed
+plans since startup (including unwatched rules plans).
+`sodor_director_latency_ms` is the latest plan’s request time; sample
+the decision log for percentiles. Daily `sodor_director_spend_usd`,
+`sodor_commentary_spend_usd` and `sodor_tts_spend_usd` include reservations;
+legacy unclassified spend remains in the total. See [broadcast operations](BROADCAST.md).
 
 ## Path to public hosting
 

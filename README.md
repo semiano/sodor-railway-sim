@@ -1,9 +1,13 @@
 # Branchworks · Branch line live
 
-The shared [broadcast](docs/BROADCAST.md) directs up to four live views,
-with three original AI voices, captions and a procedural railway soundscape.
-Open the browser control room for the director’s log and daily spend.
-Without a server or API key the desktop show still runs with offline captions.
+The server’s [AI director](docs/BROADCAST.md) picks the live subjects,
+angles and layout for everyone watching: full screen, inset, split or four-up.
+The same decision cues the Fat Controller, Thin Controller or narrator,
+with generated speech, captions and a procedural railway soundscape.
+The browser control room shows the director’s reasoning, AI/rules badges
+and daily spend. Only broadcast subscribers activate AI. A persistent $3/day
+budget covers direction, writing and speech. Standalone, missing keys and
+budget exhaustion use rule-directed cameras and offline captions.
 
 An observer-only railway pilot with a Linux .NET server, browser dashboard
 and standalone or connected Godot 4 .NET desktop viewer. At 08:00 the
@@ -103,8 +107,9 @@ For a desktop capture on frame 150, run
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
 zero disables). Input restores the prior camera. No `.scr` is installed.
-The director favours recent departures, coupling, friendly races and crossing
-activity. Add `--site Harbour` or `--site Quarry` after `--` for a fixed view.
+The director can follow a race, compare parallel journeys or give a quiet
+driver a turn. Event scores are hints, not a shot list. Add `--site Harbour`
+or `--site Quarry` after `--` for a fixed view.
 Try 16× for the journey and 1× for coupling.
 
 Desktop defaults to Forward+ for a [filmed miniature look](docs/VISUAL_STYLE.md).
