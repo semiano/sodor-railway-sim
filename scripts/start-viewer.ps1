@@ -22,8 +22,9 @@
 param(
     [ValidateSet('Remote', 'Standalone')]
     [string]$Mode = 'Remote',
-    [string]$Server = 'ws://localhost:8080/ws',
-    [string]$HealthUrl = 'http://localhost:8080/healthz',
+    [int]$Port = 8080,
+    [string]$Server,
+    [string]$HealthUrl,
     [string]$GodotPath = $env:SODOR_GODOT,
     [switch]$Rebuild,
     [switch]$NoBuild,
@@ -34,12 +35,22 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $godotProject = Join-Path $repo 'godot'
+if (-not $Server) { $Server = "ws://localhost:$Port/ws" }
+if (-not $HealthUrl) { $HealthUrl = "http://localhost:$Port/healthz" }
 
 function Step([string]$message) { Write-Host "==> $message" -ForegroundColor Cyan }
 
+# Toolchain folder: SODOR_TOOLS, then the repo's .tools, then %USERPROFILE%\.sodor-tools.
+$tools = @($env:SODOR_TOOLS, (Join-Path $repo '.tools'), (Join-Path $env:USERPROFILE '.sodor-tools')) |
+    Where-Object { $_ -and (Test-Path (Join-Path $_ 'sdk10\dotnet.exe')) } | Select-Object -First 1
+if (-not $tools) {
+    $tools = @($env:SODOR_TOOLS, (Join-Path $repo '.tools'), (Join-Path $env:USERPROFILE '.sodor-tools')) |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+}
+
 # .NET 10 SDK: Godot 4.8 .NET needs it both to build and to host C# at runtime.
-$localSdk = Join-Path $repo '.tools\sdk10'
-if (Test-Path (Join-Path $localSdk 'dotnet.exe')) {
+if ($tools -and (Test-Path (Join-Path $tools 'sdk10\dotnet.exe'))) {
+    $localSdk = Join-Path $tools 'sdk10'
     $env:DOTNET_ROOT = $localSdk
     $env:PATH = "$localSdk;$env:PATH"
 }
@@ -52,8 +63,8 @@ if (-not ($sdks | Where-Object { $_ -match '^10\.' })) {
 
 # Godot 4.8 stable .NET (GUI executable, not the console wrapper).
 if (-not $GodotPath) {
-    $candidate = Get-ChildItem (Join-Path $repo '.tools\godot') -Recurse -Filter 'Godot_v4.8-stable_mono_win64.exe' -ErrorAction SilentlyContinue |
-        Select-Object -First 1
+    $candidate = if ($tools) { Get-ChildItem (Join-Path $tools 'godot') -Recurse -Filter 'Godot_v4.8-stable_mono_win64.exe' -ErrorAction SilentlyContinue |
+        Select-Object -First 1 }
     if ($candidate) { $GodotPath = $candidate.FullName }
     else {
         $cmd = Get-Command 'Godot_v4.8-stable_mono_win64.exe' -ErrorAction SilentlyContinue
@@ -73,7 +84,8 @@ if ($Mode -eq 'Remote') {
 
     Push-Location $repo
     try {
-        Step 'Starting the sodor-sim server (docker compose)'
+        Step "Starting the sodor-sim server on port $Port (docker compose)"
+        $env:SODOR_PORT = "$Port"
         if ($Rebuild) { docker compose up -d --build } else { docker compose up -d }
         if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed.' }
     }
