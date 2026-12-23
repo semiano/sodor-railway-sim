@@ -4,7 +4,9 @@
 Classic; F3 and `--look classic|plain` save `video/classic` in
 `user://viewer.cfg`. Plain restores the original environment, painter's
 colours, cube trees, particle smoke and director. It does not restart the GPU.
-**H** hides the overlay and 3D names. `--clean` starts that way.
+**H** shows or hides the instruments. `--clean` starts without overlays.
+Stock names are drawn in screen space above the film layer. During broadcast
+the 3D scenery labels are masked to keep them out of the top strip.
 
 ## Lens and director
 

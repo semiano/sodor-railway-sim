@@ -25,7 +25,6 @@ sealed class RollingView
         float l = (float)stock.Length, w = (float)stock.Width, h = (float)stock.Height;
         bool engine = stock.Kind == "engine";
         radius = stock.Wheel > 0 ? (float)stock.Wheel / 2 : .44f;
-        Art.Sign(root, stock.Name, new(0, h + .68f, 0), .011f);
         if (asset?.Texture is string file && Image.LoadFromFile(file) is { } image && !image.IsEmpty())
             texture = ImageTexture.CreateFromImage(image);
         if (stock.WaterCapacity > 0)

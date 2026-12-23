@@ -7,7 +7,7 @@ data/*.json, routes/*  ──>  Linux container (one world, no renderer)
                      HTTP + JSON WebSocket /ws
                      host 127.0.0.1:8080 only
                         ├─ browser dashboard (local Canvas 2D)
-                        └─ Godot viewers (one local camera each)
+                        └─ Godot viewers (shared plan, local cameras)
 
 Standalone: local data ──> embedded Simulation ──> same Godot view
 ```
@@ -29,10 +29,11 @@ log. Short freight districts have separate schematic lanes, expanded for
 readability. Scroll the board for outstanding and completed tickets.
 No Node installation, external fonts or CDN
 are required. The server runs as `app` and keeps advancing with zero clients.
-`docker compose down` stops and removes it. A process restart starts a new
+`docker compose down` removes the container but preserves the named
+`broadcast-ledger` volume. Do not use `down -v` to restart. A process restart starts a new
 08:00 world; there is no save file. To override the packaged data, uncomment
 the read-only `volumes` entry in `docker-compose.yml`, then recreate the
-service. Supply the entire data tree. Data is loaded at startup only.
+service, retaining the ledger mount. Supply the entire data tree. Data is loaded at startup only.
 
 After the [desktop build and import](../README.md#build-and-run), use the
 Godot 4.8 .NET **console** editor:
@@ -49,7 +50,7 @@ Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
 The command-line URL wins over the environment. Without either, the viewer
 uses its own core. When configured, a failed connection **never** silently
 starts a second simulation. The HUD shows the source. Remote time controls
-are ignored; cameras, idle screensaver and local art remain independent.
+are ignored; local camera overrides, idle screensaver and art remain independent.
 The remote client uses a bounded 16-sample window, holds the last pose
 during disconnection and retries from 0.5 to 15 seconds. Restart the viewer
 if the server's static map changes. To capture the connected scene, add
@@ -71,6 +72,10 @@ file, print its contents or share expanded Compose output.
 | `RAIL_CHAT_ENABLED` | off | Only `1` enables optional remote engine replies |
 | `RAIL_CHAT_URL`, `RAIL_CHAT_MODEL`, `RAIL_CHAT_KEY` | unset | Full HTTPS or loopback completions URL, model and optional key; see [chat data](ARCHITECTURE.md#operations) |
 | `SODOR_SERVER` | unset | Desktop process only, not the authoritative server |
+| `OPENAI_API_KEY` | unset | Optional server-only writing and speech. Never put this in the viewer |
+| `OPENAI_URL` | `https://api.openai.com/v1` | Trusted API base including the version; HTTPS or loopback |
+| `SODOR_TZ` | `America/New_York` | Host's local IANA time zone for Compose day boundaries |
+| `SODOR_LEDGER` | `/ledger` in Compose | Writable ledger folder; defaults to the executable’s `ledger` folder outside Docker |
 
 With the admin token set, `POST /api/admin` accepts `Authorization: Bearer`
 followed by a space and the token, `Content-Type: application/json`, and
@@ -88,13 +93,15 @@ Docker probes readiness with the same executable. `GET /metrics` is text:
 `sodor_tick_overruns_total` (capped wake-ups), `sodor_step_ms` (latest),
 `sodor_clients`, `sodor_block_conflicts_total` and `sodor_crossing_conflicts_total`.
 
-## Wire protocol v2
+## Wire protocol v3
 
 HTTP `GET /api/world` and `GET /api/state` return the same JSON envelopes
 as `world` and `snapshot`. Upgrade `/ws` for UTF-8 JSON text messages.
 On each connection expect `hello`, static `world`, then independent
-`snapshot` and `event` messages. Input is ignored. There are no client
-commands, camera uploads, subscription requirements or rendered frames.
+`snapshot` and `event` messages. Send a single UTF-8 text frame `broadcast`
+to subscribe to the shared show and `free` to leave it without dropping
+simulation updates. Default is unsubscribed. The control room does not
+activate generation. No camera uploads or rendered frames are exchanged.
 Each session has a new opaque ID, a single pending snapshot (newest wins)
 and up to 32 pending events (oldest dropped first). Events are best effort,
 not a journal. Reconnect to resynchronize. The dashboard seeds the log
@@ -109,10 +116,12 @@ repeated snapshot ticks are valid; discard earlier interpolation buffers
 on reconnect. Examples (world and snapshot arrays abbreviated):
 
 ```json
-{"v":2,"type":"hello","tick":120,"data":{"sessionId":"c7765f1b-ea96-4807-b315-97be8b60456e","simTime":6,"tickRate":20}}
-{"v":2,"type":"world","tick":0,"data":{"route":{"nodes":[],"edges":[],"gauge":{"metres":1.435},"industries":[],"crossings":[]},"schedule":{"districts":[],"paths":{},"steps":[]},"roster":[],"blocks":[]}}
-{"v":2,"type":"snapshot","tick":120,"data":{"simTime":6,"timeScale":1,"conflicts":0,"crossingConflicts":0,"vehicles":[],"industries":[{"id":"Dairy","stock":7,"capacity":12,"delivered":0}],"crossings":[{"id":"MillGate","owner":null,"closed":false}],"jobs":[{"id":1,"type":"Passenger","from":"Knapford","to":"Ffarquhar","priority":10,"wagons":["annie","clarabel"],"status":"assigned","engine":"thomas"}],"events":[]}}
-{"v":2,"type":"event","tick":281,"data":{"kind":"departure","text":"Thomas for Dryaw","tick":281}}
+{"v":3,"type":"hello","tick":120,"data":{"sessionId":"c7765f1b-ea96-4807-b315-97be8b60456e","simTime":6,"tickRate":20}}
+{"v":3,"type":"world","tick":0,"data":{"route":{"nodes":[],"edges":[],"gauge":{"metres":1.435},"industries":[],"crossings":[]},"schedule":{"districts":[],"paths":{},"steps":[]},"roster":[],"blocks":[]}}
+{"v":3,"type":"snapshot","tick":120,"data":{"simTime":6,"timeScale":1,"conflicts":0,"crossingConflicts":0,"vehicles":[],"industries":[{"id":"Dairy","stock":7,"capacity":12,"delivered":0}],"crossings":[{"id":"MillGate","owner":null,"closed":false}],"jobs":[{"id":1,"type":"Passenger","from":"Knapford","to":"Ffarquhar","priority":10,"wagons":["annie","clarabel"],"status":"assigned","engine":"thomas"}],"events":[]}}
+{"v":3,"type":"event","tick":281,"data":{"kind":"departure","text":"Thomas for Dryaw","tick":281}}
+{"v":3,"type":"broadcast","tick":281,"data":{"sequence":2,"layout":"single","slots":[{"target":"thomas","shot":"Three-quarter","reason":"departure"}],"transition":"dissolve"}}
+{"v":3,"type":"commentary","tick":330,"data":{"sequence":1,"speaker":"narrator","text":"The first departure stirred the hedgerows.","audioUrl":null,"duration":3.5,"priority":1}}
 ```
 
 * `hello`: `simTime` is seconds since 08:00, `tickRate` is Hz in simulated time.
@@ -126,7 +135,7 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
   declares permitted paths, rakes, stops, service points and outbound/inbound
   jobs. `route.industries` lists site type and production; `route.crossings`
   links a road node to a rail path at its X coordinate. `road:true` edges
-  are highway rather than rail. Version 1 viewers must be upgraded.
+  are highway rather than rail. Version 1 and 2 viewers must be upgraded.
 * `snapshot`: match vehicles by ID, not array order. `edge` is a block ID;
   `offset` is metres from its origin. Positions are double-precision X along
   the branch, Y up, Z lateral. `heading` is radians from +X toward +Z,
@@ -135,7 +144,7 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
   Convert to floats only after subtracting the viewer's floating origin.
   `consist` is the driver ID or null when parked. Only steam engines have
   non-null `steam`: pressure Pa, boiler water kg, fire/regulator/cutoff
-  fractions and exhaust kg/s. Coupled vehicles share `duty` (zero-based
+  fractions, exhaust and `vent` kg/s and `inject` boolean. Coupled vehicles share `duty` (zero-based
   `step`, duty `name`, `action`, immediate `target`, `nextStop` and
   zero `lateness`); parked duty is null. Use per-vehicle `wheelTravel`,
   `direction`, `thought`, `idle` and `maxIdle` (seconds at 1×), not the
@@ -149,6 +158,17 @@ on reconnect. Examples (world and snapshot arrays abbreviated):
 * `event`: `kind` and display `text`. Kinds include `stop`, `departure`,
   `coupling`, `drop`, `refuel`, `denial`, `thought`, `conversation`, `race`,
   `bump`, `scheme`, `low`, `recovery` and `done`. Render text literally.
+* `broadcast`: immediate current plan on subscription, then changes. Ordered
+  slots, main first. Layout `single`, `pip`, `split` or `quad`; transition
+  `cut` or `dissolve`. `shot` uses the six camera names in `Director.Shots`.
+* `commentary`: future lines only. Sequence increases within a server run;
+  reset on reconnect. Read in sequence without overlaps. `duration` is seconds;
+  priority 2 breaks a quiet interval, 1 is ordinary. Fetch non-null
+  `audioUrl` via same-origin `GET /api/audio/{id}.mp3`; on 404 use captions.
+  `GET /api/broadcast` reports plan, latest 20 decisions, viewers, energy,
+  configured flag, budget and limit. `/metrics` includes `sodor_broadcast_`
+  gauges `viewers`, `energy`, `spend_usd`, `budget_reached` and counter
+  `lines_total`. See [broadcast operations](BROADCAST.md).
 
 ## Path to public hosting
 

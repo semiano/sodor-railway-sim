@@ -10,6 +10,10 @@ interface IWorldSource : IDisposable
     Railway? Data { get; }
     Snapshot? State { get; }
     string Status { get; }
+    bool Watching { get; set; }
+    Broadcast? Plan { get; }
+    Queue<Commentary> Lines { get; }
+    Uri? AudioBase { get; }
     void Advance(double delta, double rate);
 }
 
@@ -19,11 +23,28 @@ sealed class EmbeddedWorldSource(Railway data) : IWorldSource
     public Railway Data => data;
     public Snapshot? State { get; private set; }
     public string Status => "STANDALONE";
+    readonly Director director = new();
+    readonly Booth booth = new();
+    double elapsed;
+    long sequence;
+    public bool Watching { get; set; } = true;
+    public Broadcast? Plan => director.Plan;
+    public Queue<Commentary> Lines { get; } = new();
+    public Uri? AudioBase => null;
     public void Advance(double delta, double rate)
     {
         long before = sim.Ticks;
         sim.Advance(delta, rate);
         if (before != sim.Ticks || State == null) State = Snapshot.Capture(sim, rate);
+        elapsed += delta;
+        var plan = director.Direct(State, elapsed);
+        var lead = State.Vehicles.First(v => v.Id == plan.Slots[0].Target);
+        if (booth.Poll(elapsed, Watching, State.Events.Where(e => e.Text.Contains(lead.Name))) is Cue cue)
+        {
+            var text = Booth.Offline(cue, lead);
+            Lines.Enqueue(new(++sequence, cue.Speaker, text, null, text.Length / 14d, cue.Priority));
+            booth.Finish(elapsed, text.Length / 14d);
+        }
     }
     public void Dispose() { }
 }
@@ -39,6 +60,12 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
     public Railway? Data { get; private set; }
     public Snapshot? State { get; private set; }
     public string Status { get; private set; } = "REMOTE · CONNECTING";
+    public bool Watching { get; set; } = true;
+    public Broadcast? Plan { get; private set; }
+    public Queue<Commentary> Lines { get; } = new();
+    public Uri? AudioBase { get; } = new UriBuilder(address) { Scheme = address.StartsWith("wss:") ? "https" : "http" }.Uri;
+    bool subscribed;
+    long sequence;
 
     public void Advance(double delta, double rate)
     {
@@ -54,6 +81,11 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
             if (peer.ConnectToUrl(url) != Error.Ok) { Retry(now); return; }
         }
         peer.Poll();
+        if (peer.GetReadyState() == WebSocketPeer.State.Open && subscribed != Watching)
+        {
+            if (peer.SendText(Watching ? "broadcast" : "free") == Error.Ok) subscribed = Watching;
+            GD.Print($"Broadcast subscription: {subscribed}");
+        }
         if (peer.GetReadyState() == WebSocketPeer.State.Closed || now - lastPacket > 10)
         {
             Retry(now);
@@ -66,6 +98,14 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
             {
                 var packet = JsonSerializer.Deserialize<Envelope<JsonElement>>(peer.GetPacket(), Protocol.Json);
                 if (packet == null || packet.V != Protocol.Version) { Retry(now); return; }
+                if (packet.Type == "broadcast") Plan = packet.Data.Deserialize<Broadcast>(Protocol.Json);
+                if (packet.Type == "commentary" && Watching &&
+                    packet.Data.Deserialize<Commentary>(Protocol.Json) is Commentary line && line.Sequence > sequence)
+                {
+                    sequence = line.Sequence;
+                    if (Lines.Count >= 3) Lines.Dequeue();
+                    Lines.Enqueue(line);
+                }
                 if (packet.Type == "world")
                 {
                     string description = packet.Data.GetRawText();
@@ -118,6 +158,10 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
     {
         Dispose();
         samples.Clear();
+        subscribed = false;
+        sequence = 0;
+        Lines.Clear();
+        Plan = null;
         received = 0;
         retryAt = now + backoff;
         backoff = Math.Min(15, backoff * 2);

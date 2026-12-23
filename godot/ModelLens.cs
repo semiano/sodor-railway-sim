@@ -102,8 +102,10 @@ sealed class ModelLens
         if (config.Save(Settings) != Error.Ok) GD.PushWarning("Could not save viewer look");
     }
 
-    public void Focus(float depth)
+    public void Focus(float depth) => Focus(camera, lens, depth);
+    public void Focus(Camera3D camera, CameraAttributesPractical lens, float depth)
     {
+        camera.Attributes = Classic && forward ? lens : null;
         if (!Classic || !forward) return;
         // Thin lens, distances in miniature metres. Expand the acceptable
         // circle-of-confusion interval back into full-size render units.

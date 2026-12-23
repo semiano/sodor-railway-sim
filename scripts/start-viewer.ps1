@@ -33,6 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$env:COMPOSE_PROGRESS = 'quiet'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $godotProject = Join-Path $repo 'godot'
 if (-not $Server) { $Server = "ws://localhost:$Port/ws" }
@@ -128,5 +129,5 @@ else {
 
 Step "Launching the 3D viewer ($Mode)"
 $process = Start-Process -FilePath $GodotPath -ArgumentList $godotArgs -WorkingDirectory $repo -PassThru
-Write-Host "    Viewer PID $($process.Id). Keys: F1 free cam, F2 auto-cam, F3 look, Tab vehicle, J duty, H HUD, F11 fullscreen."
+Write-Host "    Viewer PID $($process.Id). Keys: F1 free/help, F2 broadcast, F3 look, Tab vehicle, J duty, H details, Esc settings, F11 fullscreen."
 if ($Mode -eq 'Remote') { Write-Host '    Stop the server later with: docker compose down' }

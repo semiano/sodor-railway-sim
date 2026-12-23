@@ -109,15 +109,15 @@ sealed class Scenery(Node3D parent, Railway rail, bool classic)
         }
     }
     static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
-    public void Stream(Point camera, Point origin, string[] granted, GateState[] crossings)
+    public void Stream(IEnumerable<Point> cameras, Point origin, string[] granted, GateState[] crossings)
     {
         if (renderOrigin != origin.Vec())
         {
             renderOrigin = origin.Vec();
             foreach (var mat in paint.Values.OfType<ShaderMaterial>()) mat.SetShaderParameter("origin", renderOrigin);
         }
-        var center = new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size));
-        bool Near(Vector2I id) => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1;
+        var centers = cameras.Select(camera => new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size))).Distinct().ToArray();
+        bool Near(Vector2I id) => centers.Any(center => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1);
         foreach (var (id, node) in visible.ToArray())
         {
             if (!Near(id))
@@ -149,6 +149,7 @@ sealed class Scenery(Node3D parent, Railway rail, bool classic)
             foreach (var (arm, gate) in group)
                 arm.Rotation = new(0, 0, crossings.Single(c => c.Id == gate).Closed ? 0 : 1.5f);
         for (int radius = 0; radius <= 1; radius++)
+            foreach (var center in centers)
             for (int x = -radius; x <= radius; x++)
                 for (int z = -radius; z <= radius; z++)
                 {

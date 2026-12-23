@@ -5,7 +5,8 @@
 accepts a multiplier. Only the simulation moves stock. `WorldService` is
 the server's sole tick writer. It publishes immutable full frames to the
 HTTP cache and independently drained WebSocket outboxes. No client holds
-a live simulation reference. See [runtime](RUNTIME.md) for the v2 contract.
+a live simulation reference. See [runtime](RUNTIME.md) for the v3 contract
+and [broadcast](BROADCAST.md) for the shared director and voice path.
 Time zero is 08:00. The core uses metres, seconds, kilograms, pascals and
 radians in doubles. Coordinates are X along the pilot, Y up, Z lateral.
 
@@ -81,7 +82,7 @@ views. `EmbeddedWorldSource` advances the core and captures `Snapshot`;
 `RemoteWorldSource` reads the static map and snapshots, interpolating
 double-precision poses and wheel travel 150 ms behind receipt time.
 Camera range over 2 km rebases the render origin. `Scenery` prepares
-plain mesh data for a 3×3 neighbourhood of 1 km tiles, up to three workers,
+plain mesh data for the union of 3×3 neighbourhoods of 1 km tiles, up to three workers,
 one attachment per frame. Tile-local floats are translated relative to the
 origin. Unloading never changes simulation state. `RollingView` consumes
 poses, travelled distance and exhaust. The desktop project reads sibling
@@ -95,4 +96,4 @@ reattaches the visible tiles from retained CPU data. Tile workers never
 touch GPU resources or mutable look state. `Plume` stores exhaust in absolute
 coordinates across origin changes. `FrameMeter` is opt-in. See
 [visual style](VISUAL_STYLE.md) for the reduced Compatibility path and
-tuning. No change to core time, geometry authority or the wire protocol.
+tuning. The server directs the programme; camera rendering and mixing stay local.

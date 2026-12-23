@@ -1,4 +1,9 @@
-# Branchworks · The job board
+# Branchworks · Branch line live
+
+The shared [broadcast](docs/BROADCAST.md) directs up to four live views,
+with three original AI voices, captions and a procedural railway soundscape.
+Open the browser control room for the director’s log and daily spend.
+Without a server or API key the desktop show still runs with offline captions.
 
 An observer-only railway pilot with a Linux .NET server, browser dashboard
 and standalone or connected Godot 4 .NET desktop viewer. At 08:00 the
@@ -85,15 +90,16 @@ For a desktop capture on frame 150, run
 
 | Input | Action |
 |---|---|
-| F1 | Fly freely from the current shot |
+| F1 / ? | Fly freely and show help / toggle help without taking over |
 | WASD, Q/E, hold RMB | Move, descend/ascend, look around |
 | Shift / Ctrl, wheel | Fast / slow, adjust base speed |
-| F2 | Automatic cinematic shots |
+| F2 | Rejoin the shared broadcast |
 | F3 | Switch Classic / Plain (saved locally; Classic on first launch) |
 | Tab / Shift+Tab | Pin next / previous engine or bus |
 | J | Cycle assigned jobs, including previews of upcoming locations |
 | + / − | Standalone only: double / halve time, 0.25× through 64× |
-| H / F11 | Toggle instruments and floating names / fullscreen |
+| H / F11 | Toggle instruments / fullscreen |
+| Esc | Mixer, mute, look, captions, speech, camera and layout |
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
 zero disables). Input restores the prior camera. No `.scr` is installed.
