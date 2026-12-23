@@ -28,18 +28,18 @@ public sealed class Railway
     public Edge[] Edges { get; }
     public Dictionary<string, RailPath> Paths { get; }
     public Dictionary<string, Asset> Assets { get; } = new();
-    public Railway(string? root = null, string routeId = "ffarquhar_branch", string timetableId = "timetable")
+    public Railway(string? root = null, string routeId = "ffarquhar_branch", string timetableId = "timetable", World? world = null)
     {
         root ??= AppContext.BaseDirectory;
         T Read<T>(string file) => JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(root, file)),
             new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidDataException(file);
-        var catalogue = Read<Stock[]>("data/roster.json");
+        var catalogue = world?.Roster ?? Read<Stock[]>("data/roster.json");
         Roster = catalogue.ToDictionary(s => s.Id);
         foreach (var stock in catalogue)
             foreach (var (id, index) in (stock.Instances ?? []).Select((id, index) => (id, index)))
                 Roster.Add(id, stock with { Id = id, Name = $"{stock.Name} #{index + 1}", Instances = null });
-        Schedule = Read<Schedule>($"data/{timetableId}.json");
-        Route = Read<Route>($"data/routes/{routeId}.json");
+        Schedule = world?.Schedule ?? Read<Schedule>($"data/{timetableId}.json");
+        Route = world?.Route ?? Read<Route>($"data/routes/{routeId}.json");
         var nodes = Route.Nodes.ToDictionary(n => n.Id);
         Edges = Route.Edges.Select(e => new Edge(e, nodes[e.From].Position, nodes[e.To].Position)).ToArray();
         Paths = Schedule.Paths.ToDictionary(p => p.Key, p => new RailPath(p.Value.Zip(p.Value.Skip(1),
@@ -71,6 +71,7 @@ public readonly record struct Point(double X, double Y, double Z)
     public static Point operator +(Point a, Point b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
     public static Point operator -(Point a, Point b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     public static Point operator *(Point a, double n) => new(a.X * n, a.Y * n, a.Z * n);
+    [System.Text.Json.Serialization.JsonIgnore]
     public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
     public static Point Mix(Point a, Point b, double t) => a + (b - a) * t;
 }
