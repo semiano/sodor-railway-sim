@@ -133,7 +133,7 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
                     packet.Data.Deserialize<Commentary>(Protocol.Json) is Commentary line && line.Sequence > sequence)
                 {
                     sequence = line.Sequence;
-                    if (Lines.Count >= 3) Lines.Dequeue();
+                    if (Lines.Count >= 6) Lines.Dequeue();
                     Lines.Enqueue(line);
                 }
                 if (packet.Type == "world")

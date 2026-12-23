@@ -29,6 +29,9 @@ param(
     [switch]$Rebuild,
     [switch]$NoBuild,
     [switch]$Fullscreen,
+    [ValidateSet('classic','plain')][string]$Look,
+    [string]$Record,
+    [ValidateRange(1,180)][int]$RecordSeconds = 20,
     [string]$TestPauseCapture,
     [int]$HealthTimeoutSeconds = 120
 )
@@ -127,8 +130,12 @@ if ($Mode -eq 'Remote') {
 else {
     Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
 }
+if ($Mode -eq 'Standalone' -and ($TestPauseCapture -or $Look -or $Record)) { $godotArgs += '--' }
+if ($Look) { $godotArgs += @('--look', $Look) }
+if ($Record) {
+    $godotArgs += @('--record', "`"$Record`"", '--record-seconds', "$RecordSeconds", '--keep-viewing')
+}
 if ($TestPauseCapture) {
-    if ($Mode -eq 'Standalone') { $godotArgs += '--' }
     $godotArgs += @('--test-pause', "`"$TestPauseCapture`"")
 }
 

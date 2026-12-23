@@ -155,10 +155,11 @@ partial class Graphics : Control
         if (Line is { } line)
         {
             string who=line.Speaker switch { "fat_controller"=>"The Fat Controller", "thin_controller"=>"The Thin Controller", _=>"The Narrator" };
+            var accent=line.Speaker switch { "fat_controller"=>Brass, "thin_controller"=>Mint, _=>new Color("b8d6ff") };
             if (Layout=="quad")
             {
                 Box(26,771,1548,71,Ink);
-                Box(26,771,252,71,Brass);
+                Box(26,771,252,71,accent);
                 Text(who,44,813,20,Ink,227,true);
                 bool shortLine=face.GetStringSize(line.Text,fontSize:22).X<1244;
                 DrawMultilineString(face,new(299,shortLine?814:798),line.Text,HorizontalAlignment.Left,1244,22,2,Ivory);
@@ -166,8 +167,8 @@ partial class Graphics : Control
             else
             {
                 Box(178,733,1244,100,Ink);
-                Box(178,733,6,100,Brass);
-                Box(178,697,277,37,Brass);
+                Box(178,733,6,100,accent);
+                Box(178,697,277,37,accent);
                 Text(who,196,723,22,Ink,255,true);
                 DrawMultilineString(face,new(208,774),line.Text,HorizontalAlignment.Left,1194,24,2,Ivory);
             }

@@ -95,12 +95,13 @@ sealed class Soundstage
     Task<byte[]?>? loading;
     Commentary? waiting;
     public Commentary? Speaking { get; private set; }
-    double remaining;
+    double remaining, gap;
     float duck;
     long lastEvent = -1;
     AudioEffectRecord? recorder;
     readonly string? path;
     double recorded;
+    readonly int recordSeconds;
     public bool Muted { get; private set; }
     public float Volume(int i) => volumes[i];
     public void Volume(int i, float v) { volumes[i] = v; Mix(); }
@@ -135,6 +136,10 @@ sealed class Soundstage
         GD.Print($"Sound: {string.Join(", ",Buses)}; {players.Count} initial 3D players, {rail.Schedule.Districts.Length} drivers");
         if (record != null)
         {
+            var args = OS.GetCmdlineUserArgs();
+            int index = Array.IndexOf(args,"--record-seconds");
+            recordSeconds = index >= 0 && index+1 < args.Length && int.TryParse(args[index+1], out var seconds)
+                ? Math.Clamp(seconds,1,180) : 20;
             path = record;
             recorder = new();
             AudioServer.AddBusEffect(0,recorder);
@@ -162,32 +167,64 @@ sealed class Soundstage
         try { return await client.GetByteArrayAsync(uri); }
         catch (Exception) { return null; }
     }
+    // TTS can add a second of room tone on either end. Keep breaths inside the line,
+    // but don't let encoder padding turn a cut-in into a conspicuous pause.
+    static AudioStream Tighten(AudioStreamMP3 clip)
+    {
+        int hz = (int)AudioServer.GetMixRate(), block = hz / 100;
+        if (clip.GetLength() is <= 0 or > 24) return clip;
+        using var decoder = clip.InstantiatePlayback();
+        decoder.Start();
+        var frames = decoder.MixAudio(1, (int)(clip.GetLength()*hz) + block);
+        decoder.Stop();
+        int start = frames.Length, end = 0;
+        for (int i = 0; i + block <= frames.Length; i += block)
+        {
+            double power = 0;
+            for (int j = i; j < i + block; j++) power += frames[j].LengthSquared();
+            if (power < block * .00002) continue;
+            start = Math.Min(start, i);
+            end = i + block;
+        }
+        if (end <= start) return clip;
+        start = Math.Max(0, start - 4*block);
+        end = Math.Min(frames.Length, end + 5*block);
+        var pcm = new byte[(end-start)*2];
+        for (int i = start; i < end; i++)
+        {
+            var sample = (short)(Math.Clamp((frames[i].X + frames[i].Y)*.5f, -1, 1)*32767);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan((i-start)*2), sample);
+        }
+        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = hz, Data = pcm };
+    }
     void CommentaryAudio(double dt,IWorldSource source,bool enabled)
     {
         if (!source.Watching || paused)
         {
             voice.Stop(); Speaking = waiting = null; loading = null; source.Lines.Clear();
+            remaining = gap = 0;
         }
         if (!enabled && voice.Playing) voice.Stop();
         remaining -= dt;
         if (!voice.Playing && remaining <= 0) Speaking = null;
         if (waiting == null && source.Lines.TryDequeue(out waiting))
         {
+            gap = waiting.GapMs / 1000d;
             if (enabled && source.AudioBase != null && waiting.AudioUrl is string url &&
                 url.StartsWith("/api/audio/") && Uri.TryCreate(source.AudioBase,url,out var uri))
                 loading = Download(uri);
         }
-        if (Speaking == null && waiting != null && loading is not { IsCompleted:false })
+        if (Speaking == null && waiting != null && (gap -= dt) <= 0 && loading is not { IsCompleted:false })
         {
             Speaking = waiting;
             remaining = waiting.Duration;
             if (enabled && loading?.Result is { Length: > 512 } bytes)
             {
-                var stream = new AudioStreamMP3 { Data=bytes };
+                var stream = Tighten(new AudioStreamMP3 { Data=bytes });
                 voice.Stream = stream;
                 remaining = stream.GetLength();
                 if (!silent) voice.Play();
-                GD.Print($"Voice #{waiting.Sequence} {waiting.Speaker}: downloaded {bytes.Length} bytes, {(silent?"decoded":"playing")} {remaining:F2}s");
+                GD.Print($"Voice #{waiting.Sequence} {waiting.Speaker}: downloaded {bytes.Length} bytes, {(silent?"decoded":"playing")} {remaining:F3}s at {Time.GetTicksMsec()} ms");
             }
             waiting = null; loading = null;
         }
@@ -238,12 +275,12 @@ sealed class Soundstage
         Loop("port","gulls",At("Harbour"),-13,true,true);
         Loop("field","wind",(eye-origin).Vec()+new Vector3(15,0,10),-9,true,true);
         Loop("field","birds",(eye-origin).Vec()+new Vector3(-20,1,8),-13,true,true);
-        if (recorder != null && (recorded+=dt)>=20)
+        if (recorder != null && (recorded+=dt)>=recordSeconds)
         {
             recorder.SetRecordingActive(false);
             GD.Print($"Master recording: {recorder.GetRecording().SaveToWav(path)}");
             recorder=null;
-            parent.GetTree().Quit();
+            if (!OS.GetCmdlineUserArgs().Contains("--keep-viewing")) parent.GetTree().Quit();
         }
     }
 }
