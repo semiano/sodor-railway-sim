@@ -1,0 +1,236 @@
+using Godot;
+using SodorSim.Core;
+using Point = SodorSim.Core.Point;
+using Dispatcher = SodorSim.Core.Dispatcher;
+
+namespace Branchworks;
+
+static class Art
+{
+    public static Vector3 Vec(this Point p) => new((float)p.X, (float)p.Y, (float)p.Z);
+    public static Point World(this Vector3 p) => new(p.X, p.Y, p.Z);
+    public static StandardMaterial3D Paint(string color) => new() { AlbedoColor = new Color(color), Roughness = .83f };
+    public static Label3D Sign(Node3D parent, string text, Vector3 at, float scale)
+    {
+        var label = new Label3D
+        {
+            Text = text,
+            Position = at,
+            FontSize = 48,
+            PixelSize = scale,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Modulate = new Color("fff4d8"),
+            OutlineModulate = new Color("162f32"),
+            OutlineSize = 12,
+            VisibilityRangeEnd = 130
+        };
+        parent.AddChild(label);
+        return label;
+    }
+}
+
+sealed class Scenery(Node3D parent, Railway rail)
+{
+    const int Size = 1000;
+    readonly Dictionary<Vector2I, Node3D> visible = [];
+    readonly Dictionary<Vector2I, Task<Tile>> pending = [];
+    readonly Dictionary<string, Material> paint = [];
+    readonly Dictionary<Vector2I, List<(Node3D arm, string block)>> semaphores = [];
+    sealed class Tile
+    {
+        public List<Vector3> Ground = [];
+        public Dictionary<string, List<Transform3D>> Boxes = [];
+        public List<(Vector3, string)> Signs = [];
+        public List<(Vector3, string)> Signals = [];
+        public void Box(string color, Vector3 pos, Vector3 size, float yaw = 0, float grade = 0)
+        {
+            if (!Boxes.TryGetValue(color, out var list)) Boxes[color] = list = [];
+            var basis = new Basis(Vector3.Up, -yaw) * new Basis(Vector3.Back, grade) * Basis.FromScale(size);
+            list.Add(new(basis, pos));
+        }
+    }
+    static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
+    public void Stream(Point camera, Point origin, Dispatcher dispatcher, string engine)
+    {
+        var center = new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size));
+        bool Near(Vector2I id) => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1;
+        foreach (var (id, node) in visible.ToArray())
+        {
+            if (!Near(id)) { node.QueueFree(); visible.Remove(id); semaphores.Remove(id); }
+            else node.Position = (Corner(id) - origin).Vec();
+        }
+        int budget = 1;
+        foreach (var (id, task) in pending.ToArray())
+        {
+            if (!task.IsCompleted) continue;
+            pending.Remove(id);
+            if (!Near(id)) continue;
+            var node = Attach(task.GetAwaiter().GetResult(), id);
+            node.Position = (Corner(id) - origin).Vec();
+            visible.Add(id, node);
+            if (--budget == 0) break;
+        }
+        foreach (var group in semaphores.Values)
+            foreach (var (arm, block) in group)
+                arm.Rotation = new(dispatcher.Owns(engine, block) ? -.7f : 0, 0, 0);
+        for (int radius = 0; radius <= 1; radius++)
+            for (int x = -radius; x <= radius; x++)
+                for (int z = -radius; z <= radius; z++)
+                {
+                    var id = center + new Vector2I(x, z);
+                    if (pending.Count >= 3) return;
+                    if (!visible.ContainsKey(id) && !pending.ContainsKey(id)) pending[id] = Task.Run(() => Generate(id));
+                }
+    }
+    Node3D Attach(Tile t, Vector2I id)
+    {
+        var node = new Node3D();
+        parent.AddChild(node);
+        Material ColorOf(string hex)
+        {
+            if (!paint.ContainsKey(hex)) paint[hex] = Art.Paint(hex);
+            return paint[hex];
+        }
+        var ground = new SurfaceTool();
+        ground.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var v in t.Ground) ground.AddVertex(v);
+        ground.GenerateNormals();
+        node.AddChild(new MeshInstance3D { Mesh = ground.Commit(), MaterialOverride = ColorOf("617e4e") });
+        ground.Dispose();
+        foreach (var (color, boxes) in t.Boxes)
+        {
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                Mesh = new BoxMesh(),
+                InstanceCount = boxes.Count
+            };
+            for (int i = 0; i < boxes.Count; i++) mm.SetInstanceTransform(i, boxes[i]);
+            node.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ColorOf(color) });
+        }
+        foreach (var (pos, name) in t.Signs) Art.Sign(node, name, pos, .018f);
+        semaphores[id] = [];
+        foreach (var (pos, block) in t.Signals)
+        {
+            var arm = new Node3D { Position = pos };
+            node.AddChild(arm);
+            arm.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new(.1f, .29f, 1.45f) },
+                Position = new(0, 0, .65f),
+                MaterialOverride = ColorOf("bc3828")
+            });
+            arm.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new(.115f, .3f, .18f) },
+                Position = new(0, 0, 1.04f),
+                MaterialOverride = ColorOf("f7edd6")
+            });
+            semaphores[id].Add((arm, block));
+        }
+        return node;
+    }
+    Tile Generate(Vector2I id)
+    {
+        var t = new Tile();
+        var corner = Corner(id);
+        var nodes = rail.Route.Nodes;
+        bool In(Point p) => p.X >= corner.X && p.X < corner.X + Size && p.Z >= corner.Z && p.Z < corner.Z + Size;
+        (double y, double z) Profile(double x)
+        {
+            var main = rail.Paths["main"];
+            double lo = 0, hi = main.At.Values.Max();
+            for (int i = 0; i < 24; i++)
+            {
+                var mid = (lo + hi) / 2;
+                if (main.Sample(mid).Position.X < x) lo = mid; else hi = mid;
+            }
+            var p = main.Sample(lo).Position;
+            return (p.Y, p.Z);
+        }
+        Vector3 Land(int x, int z)
+        {
+            double u = x + corner.X, v = z + corner.Z;
+            var (y, track) = Profile(u);
+            double hills = Math.Clamp((Math.Abs(track - v) - 35) / 130, 0, 1) *
+                (19 + 12 * Math.Sin(u * .015 + v * .01) + 8 * Math.Cos(v * .037));
+            return new(x, (float)(y - .32 + hills), z);
+        }
+        const int grid = 25;
+        for (int x = 0; x < Size; x += grid)
+            for (int z = 0; z < Size; z += grid)
+            {
+                var a = Land(x, z); var b = Land(x + grid, z); var c = Land(x + grid, z + grid); var d = Land(x, z + grid);
+                t.Ground.AddRange([a, b, c, a, c, d]);
+            }
+        var rng = new Random(id.X * 17989 + id.Y * 7793);
+        for (int i = 0; i < 550; i++)
+        {
+            int x = rng.Next(Size), z = rng.Next(Size);
+            if (Math.Abs(Profile(x + corner.X).z - z - corner.Z) < 30) continue;
+            var p = Land(x, z);
+            float h = rng.Next(5, 13);
+            t.Box("614834", p + Vector3.Up * (h * .22f), new(.65f, h * .65f, .65f));
+            t.Box(i % 2 == 0 ? "365939" : "496634", p + Vector3.Up * (h * .62f), new(h * .54f, h * .52f, h * .55f), i);
+            t.Box(i % 2 == 0 ? "486942" : "57753c", p + Vector3.Up * (h * .85f), new(h * .38f, h * .35f, h * .38f), i + .4f);
+        }
+        foreach (var edge in rail.Edges)
+        {
+            var start = edge.Sample(0).Position;
+            var end = edge.Sample(edge.Length).Position;
+            if (end.X < corner.X || start.X >= corner.X + Size) continue;
+            for (double s = 0; s < edge.Length; s += .72)
+            {
+                var pose = edge.Sample(s);
+                if (!In(pose.Position)) continue;
+                var p = (pose.Position - corner).Vec();
+                float a = (float)pose.Yaw, g = (float)pose.Grade;
+                var side = new Vector3(-MathF.Sin(a), 0, MathF.Cos(a));
+                t.Box("59473d", p + Vector3.Down * .17f, new(.24f, .13f, 2.55f), a, g);
+                float half = (float)rail.Route.Gauge.Metres / 2 + .035f;
+                foreach (int sign in new[] { -1, 1 })
+                    t.Box("858587", p + side * (half * sign) + Vector3.Down * .06f, new(.75f, .13f, .07f), a, g);
+                t.Box("827a68", p + Vector3.Down * .35f, new(.78f, .25f, 3.55f), a, g);
+                if (Math.Round(s / .72) % 7 == 0 && edge.Length > 500)
+                {
+                    t.Box("765238", p + side * 10 + Vector3.Up * .45f, new(.14f, 1.45f, .14f));
+                    t.Box("987452", p + side * 10 + Vector3.Up * .8f, new(5.2f, .14f, .1f), a, g);
+                }
+            }
+        }
+        foreach (var n in nodes.Where(n => n.Station && In(n.Position)))
+        {
+            var p = (n.Position - corner).Vec();
+            void B(string color, float x, float y, float z, float l, float h, float w) =>
+                t.Box(color, p + new Vector3(x, y, z), new(l, h, w));
+            B("8b6550", -14, .29f, 4.8f, 60, 1.15f, 6);
+            B("cec2a5", -14, .91f, 4.8f, 60, .16f, 6.1f);
+            B("fff2ca", -14, 1, 2, 60, .035f, .3f);
+            B("a45e44", -14, 3, 8.4f, 19, 4, 5.8f);
+            B("344049", -14, 5.05f, 8.4f, 20, .45f, 6.6f);
+            B("995139", -20, 5.9f, 9, 1, 2, 1);
+            for (int i = -22; i <= -6; i += 4)
+            {
+                B("f4dca5", i, 2.75f, 5.45f, 1.85f, 2.25f, .2f);
+                B("324750", i, 2.75f, 5.3f, 1.6f, 2, .14f);
+                B("f4dca5", i, 2.75f, 5.21f, .1f, 2, .1f);
+                B("275446", i, 2.48f, 2.8f, .13f, 3, .13f);
+            }
+            B("295246", -14, 4.02f, 4.1f, 22, .2f, 4);
+            B("f8e4b8", -14, 3.88f, 2.1f, 22, .2f, .16f);
+            t.Signs.Add((p + new Vector3(9, 3.4f, 3.5f), n.Id.ToUpperInvariant()));
+            var exit = rail.Paths["main"].Edges.SingleOrDefault(e => e.From == n.Id);
+            B("f4e7d1", 19, 2.35f, 2.9f, .18f, 5.3f, .18f);
+            B("252d32", 19, .58f, 2.9f, .24f, 1.66f, .24f);
+            B("252d32", 19, 4.85f, 2.9f, .35f, .3f, .35f);
+            if (exit != null) t.Signals.Add((p + new Vector3(19, 4.32f, 2.9f), exit.Block));
+            for (int i = -40; i < 14; i += 12)
+            {
+                B("253b35", i, 2.65f, 3.6f, .11f, 3.3f, .11f);
+                B("ffdf96", i, 4.38f, 3.6f, .4f, .56f, .4f);
+                B("253b35", i, 4.7f, 3.6f, .58f, .12f, .58f);
+            }
+        }
+        return t;
+    }
+}
