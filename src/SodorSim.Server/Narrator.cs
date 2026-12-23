@@ -13,7 +13,10 @@ public record Subject(string Id, string? Job, string? Action, string? Destinatio
 public record Hint(string Id, string Reason, double Heat, double Rank);
 public record Situation(string Time, string Layout, Pane[] Live, int ShotSeconds, bool LayoutLocked,
     string? MustShow, Subject[] Cast, Hint[] Hints, string[] Events, string[] Gates,
-    string[] RecentExchanges, string[] RecentLayouts, string[] Stats);
+    string[] RecentExchanges, string[] RecentLayouts, string[] Stats)
+{
+    public string[] RetiredHooks => BoothMemory.RetiredHooks(RecentExchanges, Cast);
+}
 
 public interface INarrator
 {

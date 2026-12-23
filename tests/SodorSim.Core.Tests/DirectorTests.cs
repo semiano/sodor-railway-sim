@@ -243,8 +243,21 @@ public sealed class DirectorTests : IDisposable
         Assert.DoesNotContain("Callback number 0.", scene);
         Assert.Contains("Callback number 1.", scene);
         Assert.Contains("Callback number 10.", scene);
+        using var report = JsonDocument.Parse(scene!);
+        Assert.Contains("callback", report.RootElement.GetProperty("retiredHooks")
+            .EnumerateArray().Select(w => w.GetString()));
         Assert.Contains("Thomas vs Bertie race starts: 1", scene);
         Assert.Contains("Diesel schemes: 1", scene);
+    }
+
+    [Fact]
+    public void AirtimeCannotBecomeAPassengerCount()
+    {
+        string[] stats = ["Thomas stops: 8"];
+        Assert.True(BoothMemory.UnverifiedCount("Eight aboard Thomas.", stats));
+        Assert.True(BoothMemory.UnverifiedCount("Thomas has 8 passengers.", stats));
+        Assert.True(BoothMemory.UnverifiedCount("Thomas has 9 stops.", stats));
+        Assert.False(BoothMemory.UnverifiedCount("Thomas has made 8 stops.", stats));
     }
 
     [Fact]

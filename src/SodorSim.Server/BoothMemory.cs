@@ -35,6 +35,36 @@ public sealed class BoothMemory
     static string[] Words(string text) => Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\d]+")
         .Select(m => m.Value).ToArray();
 
+    public static bool UnverifiedCount(string text, string[] stats)
+    {
+        var words = Words(text);
+        if (words.Any(w => w is "three" or "four" or "five" or "six" or "seven" or "eight" or "nine"
+            or "ten" or "eleven" or "twelve" or "thirteen" or "fourteen" or "fifteen" or "sixteen"
+            or "seventeen" or "eighteen" or "nineteen" or "twenty" or "thirty" or "forty" or "fifty"
+            or "sixty" or "seventy" or "eighty" or "ninety" or "dozen" or "hundred" or "thousand")) return true;
+        foreach (var number in words.Where(w => w.Any(char.IsDigit)))
+        {
+            if (!stats.Any(stat =>
+            {
+                var parts = Words(stat);
+                return parts[^1] == number && words.Contains(parts[0]) && words.Contains(parts[^2]);
+            })) return true;
+        }
+        return false;
+    }
+
+    public static string[] RetiredHooks(IEnumerable<string> recent, Subject[] cast)
+    {
+        // Don't blacklist live names or locations just because the same job is still in view.
+        var live = Words(string.Join(" ", cast.Select(c => $"{c.Id} {c.Job} {c.Destination} {c.Edge}")))
+            .ToHashSet();
+        return recent.SelectMany(scene => scene.Split('\n').SelectMany(line =>
+                Words(line[(line.IndexOf(':') + 1)..])).Distinct())
+            .Where(word => word.Length >= 5 && !live.Contains(word))
+            .GroupBy(word => word).Where(group => group.Count() >= 2)
+            .OrderByDescending(group => group.Count()).Take(15).Select(group => group.Key).ToArray();
+    }
+
     public static bool Repeats(IEnumerable<string> recent, Turn[] lines)
     {
         HashSet<string> openers = [], phrases = [];

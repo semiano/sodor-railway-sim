@@ -16,6 +16,7 @@ public sealed class BroadcastDesk(INarrator brain, Ledger ledger, Studio? studio
     double lastSample = -1, lastLayout = -100, lastRequest = -100, requested, requestSim;
     string leader = "";
     Subject[] castAtRequest = [];
+    string[] statsAtRequest = [];
     Task<(BrainResult Answer, int Ms)>? pending;
     Task<Commentary[]>? audio;
     (BrainResult Answer, int Ms) ready;
@@ -76,6 +77,7 @@ public sealed class BroadcastDesk(INarrator brain, Ledger ledger, Studio? studio
             airtime.Count(s => s.Ids.Contains(v.Id)), (int)(now - off.GetValueOrDefault(v.Id, now)),
             (int)(now - on.GetValueOrDefault(v.Id, now)))).ToArray();
         castAtRequest = cast;
+        statsAtRequest = History.Stats((long)(frame.SimTime / Simulation.Dt));
         return new(TimeSpan.FromSeconds(28800 + frame.SimTime).ToString(@"hh\:mm\:ss"), Layout(Plan!.Layout),
             Plan.Slots.Select(s => new Pane(s.Target, s.Shot)).ToArray(), (int)director.Age(now),
             now - lastLayout < 9, Overdue(now, 70), cast,
@@ -83,7 +85,7 @@ public sealed class BroadcastDesk(INarrator brain, Ledger ledger, Studio? studio
             frame.Events.Where(e => Director.Heat(e.Kind) > 0 && frame.SimTime - e.Tick * Simulation.Dt < 20)
                 .TakeLast(6).Select(e => e.Text).ToArray(),
             frame.Crossings.Where(c => c.Owner != null).Select(c => $"{c.Id}: {c.Owner}").ToArray(),
-            memory.TakeLast(10).ToArray(), layouts.ToArray(), History.Stats((long)(frame.SimTime / Simulation.Dt)));
+            memory.TakeLast(10).ToArray(), layouts.ToArray(), statsAtRequest);
     }
 
     static async Task<(BrainResult, int)> Request(INarrator brain, Situation report, CancellationToken session)
@@ -222,7 +224,12 @@ public sealed class BroadcastDesk(INarrator brain, Ledger ledger, Studio? studio
                 answer = new(null, answer.CostUsd, "Stale direction");
             if (answer.Choice is { Lines.Length: > 0 } d && Valid(d, frame))
             {
-                if (BoothMemory.Repeats(memory, d.Lines))
+                if (d.Lines.Any(l => BoothMemory.UnverifiedCount(l.Text, statsAtRequest)))
+                    answer = answer with { Choice = d with
+                    {
+                        Lines = [], Angle = "Natural sound", Rationale = "Withheld unverified statistic."
+                    }};
+                else if (BoothMemory.Repeats(memory, d.Lines))
                 {
                     if (speaking) return Plan!;
                     Rejections++;
