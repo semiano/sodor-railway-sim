@@ -13,20 +13,21 @@ public partial class Main : Node3D
 	IWorldSource source = null!;
 	Snapshot sim = null!;
 	Railway data = null!;
-	VehicleState Engine => sim.Vehicles.First(v => v.Id == data.Schedule.Engine);
-	bool HasCoaches => sim.Vehicles.Any(v => v.Consist != null && data.Schedule.Coaches.Contains(v.Id));
+	VehicleState Engine => sim.Vehicles.First(v => v.Id == targets[targetIndex]);
 	readonly Label status = new();
 	Scenery landscape = null!;
 	Point origin, eye, free, tripod;
 	Vector3 freeAngles;
-	string[] duties = [];
 	string[] targets = [];
-	string passengerNames = "";
+	readonly Queue<string> recent = new();
+	readonly Dictionary<string, double> travel = [];
+	string? site;
+	bool pinned;
 	int targetIndex, duty = -1, shot = -1;
-	double idle, elapsed, timeout, previousTravel, rate = 1;
+	double idle, elapsed, timeout, rate = 1;
 	float speed = 14;
 	bool automatic = true, saver, previousMode;
-	int previousDuty;
+	int previousDuty, previousTarget;
 	string? screenshot;
 	int frames;
 	static readonly string[] Shots = ["Three-quarter", "Chase", "Trackside", "Overhead", "Cab-side", "Lineside pan"];
@@ -82,6 +83,8 @@ public partial class Main : Node3D
 		Text(status, 1270, 41, 17, "b6d8c7");
 		int i = Array.IndexOf(args, "--screenshot");
 		if (i >= 0 && i + 1 < args.Length) screenshot = args[i + 1];
+		i = Array.IndexOf(args, "--site");
+		if (i >= 0 && i + 1 < args.Length) site = args[i + 1];
 		i = Array.IndexOf(args, "--rate");
 		if (i >= 0 && i + 1 < args.Length) rate = Math.Clamp(double.Parse(args[i + 1]), .25, 64);
 	}
@@ -89,11 +92,14 @@ public partial class Main : Node3D
 	{
 		data = rail;
 		landscape = new(this, data);
-		duties = data.Schedule.Steps.Select(s => s.Duty).Distinct().ToArray();
-		targets = [data.Schedule.Engine, .. data.Schedule.Coaches];
-		passengerNames = string.Join("  ·  ", targets.Select(id => data.Roster[id].Name));
+		targets = data.Schedule.Districts.Select(d => d.Engine).ToArray();
+		if (site != null)
+		{
+			var district = data.Schedule.Districts.FirstOrDefault(d => d.Stops.Contains(site) || d.Shed == site);
+			if (district == null) site = null;
+			else targetIndex = Array.IndexOf(targets,district.Engine);
+		}
 		foreach (var v in sim.Vehicles) fleet[v.Id] = new(this, data.Roster[v.Id], data.Assets.GetValueOrDefault(v.Id));
-		previousTravel = sim.WheelTravel;
 		GD.Print($"Branchworks ready: {fleet.Count} vehicles, {data.Route.Nodes.Count(n => n.Station)} stations, {data.Route.Gauge.Metres:F3} m gauge");
 	}
 	void Panel(int x, int y, int w, int h)
@@ -114,7 +120,7 @@ public partial class Main : Node3D
 		if (targets.Length == 0) return;
 		if (e is not (InputEventKey or InputEventMouse or InputEventJoypadButton or InputEventScreenTouch)) return;
 		idle = 0;
-		if (saver) { saver = false; automatic = previousMode; duty = previousDuty; shot = -1; return; }
+		if (saver) { saver = false; automatic = previousMode; duty = previousDuty; targetIndex = previousTarget; shot = -1; return; }
 		if (e is InputEventKey { Pressed: true, Echo: false } k)
 		{
 			switch (k.Keycode)
@@ -122,11 +128,16 @@ public partial class Main : Node3D
 				case Key.F1:
 					if (automatic) { free = eye; freeAngles = camera.Rotation; }
 					automatic = false; duty = -1; break;
-				case Key.F2: automatic = true; duty = -1; elapsed = 0; shot = -1; break;
+				case Key.F2: automatic = true; site = null; pinned = false; duty = -1; elapsed = 0; shot = -1; break;
 				case Key.Tab:
 					targetIndex = (targetIndex + (k.ShiftPressed ? -1 : 1) + targets.Length) % targets.Length;
-					automatic = true; duty = -1; shot = -1; break;
-				case Key.J: duty = (duty + 1) % duties.Length; automatic = true; shot = -1; break;
+					automatic = true; site = null; pinned = true; duty = -1; shot = -1; break;
+				case Key.J:
+					var jobs = sim.Jobs.Where(j => j.Status == "assigned").ToArray();
+					if (jobs.Length == 0) break;
+					duty = (duty + 1) % jobs.Length;
+					targetIndex = Array.IndexOf(targets,jobs[duty].Engine!);
+					automatic = true; site = null; shot = -1; break;
 				case Key.F11:
 					var window = GetWindow();
 					window.Mode = window.Mode == Window.ModeEnum.Fullscreen ? Window.ModeEnum.Windowed : Window.ModeEnum.Fullscreen;
@@ -159,12 +170,31 @@ public partial class Main : Node3D
 	Point Film(double dt)
 	{
 		elapsed += dt;
-		var p = sim.Vehicles.First(v => v.Id == (duty >= 0 ? data.Schedule.Engine : targets[targetIndex]));
-		var forward = new Point(Math.Cos(p.Heading), p.Grade, Math.Sin(p.Heading)) * sim.Direction;
+		int index = (int)(elapsed / 10) % Shots.Length;
+		if (index != shot && (saver || (!pinned && duty < 0 && site == null && shot >= 0)))
+		{
+			int Interest(VehicleState v) =>
+				(sim.Crossings.Any(c => c.Owner == v.Id) ? 8 : 0) +
+				(sim.Events.Any(e => sim.SimTime - e.Tick * Simulation.Dt < 10 &&
+					e.Kind is "race" or "departure" or "coupling" or "drop" && e.Text.Contains(v.Name)) ? 6 : 0) +
+				(v.Duty?.Action is "refuel" or "couple" ? 4 : 0);
+			var selected = sim.Vehicles.Where(v => v.Id == v.Consist && !recent.Contains(v.Id)).MaxBy(Interest)!;
+			targetIndex = Array.IndexOf(targets,selected.Id);
+			recent.Enqueue(selected.Id);
+			if (recent.Count >= targets.Length) recent.Dequeue();
+		}
+		var p = Engine;
+		var forward = new Point(Math.Cos(p.Heading), p.Grade, Math.Sin(p.Heading)) * p.Direction;
 		var side = new Point(-Math.Sin(p.Heading), 0, Math.Cos(p.Heading));
 		var up = new Point(0, 1, 0);
 		var focus = p.Position + up * 1.85;
-		int index = (int)(elapsed / 10) % Shots.Length;
+		if (site != null && !saver)
+		{
+			var at = data.Route.Nodes.Single(n => n.Id == site).Position;
+			bool quarry = site == "Quarry";
+			eye = at + (quarry ? new Point(-34,21,-34) : new Point(49,58,-82));
+			return at + (quarry ? new Point(0,3,4) : new Point(36,0,-10));
+		}
 		if (index != shot || (tripod - focus).Length > 130)
 		{
 			shot = index;
@@ -178,14 +208,14 @@ public partial class Main : Node3D
 			4 => focus - forward * 5 - side * 5 + up * 1.8,
 			_ => focus + forward * 13 - side * 16 + up * 5
 		};
-		if (shot == 0 && targetIndex == 0 && HasCoaches)
+		if (shot == 0 && targetIndex == 0)
 		{
 			eye = focus + forward * 9 - side * 24 + up * 7;
-			focus -= forward * (sim.Direction * 11);
+			focus -= forward * (p.Direction * 11);
 		}
-		if (duty >= 0)
+		if (duty >= 0 && !saver)
 		{
-			var next = data.Schedule.Steps.Skip(Engine.Duty?.Step ?? 0).FirstOrDefault(s => s.Duty == duties[duty]);
+			var next = Engine.Duty;
 			if (next != null)
 			{
 				var goal = data.Route.Nodes.Single(n => n.Id == next.Target).Position;
@@ -205,28 +235,31 @@ public partial class Main : Node3D
 		idle += delta;
 		if (!saver && timeout > 0 && idle >= timeout)
 		{
-			saver = true; previousMode = automatic; previousDuty = duty; automatic = true; shot = -1;
+			saver = true; previousMode = automatic; previousDuty = duty; previousTarget = targetIndex; automatic = true; shot = -1;
 		}
 		Point target = default;
 		if (automatic) target = Film(delta); else Free(delta);
 		if ((eye - origin).Length > 2000) origin = eye;
 		camera.Position = (eye - origin).Vec();
 		if (automatic) camera.LookAt((target - origin).Vec(), Vector3.Up);
-		landscape.Stream(eye, origin, sim.Granted);
+		landscape.Stream(eye, origin, sim.Granted, sim.Crossings);
 		foreach (var v in sim.Vehicles)
-			fleet[v.Id].Update(v, origin, sim.WheelTravel - previousTravel);
-		previousTravel = sim.WheelTravel;
+		{
+			fleet[v.Id].Update(v, origin, v.WheelTravel - travel.GetValueOrDefault(v.Id,v.WheelTravel));
+			travel[v.Id] = v.WheelTravel;
+		}
 		var step = Engine.Duty;
-		var steam = Engine.Steam!;
-		string mode = !automatic ? "FREE" : duty >= 0 ? duties[duty] : Shots[shot];
+		string mode = !automatic ? "FREE" : site != null && !saver ? site : duty >= 0 && !saver ? "Job" : Shots[shot];
 		string clock = TimeSpan.FromHours(8).Add(TimeSpan.FromSeconds(sim.SimTime)).ToString(@"hh\:mm\:ss");
-		var subject = automatic && duty < 0 ? targets[targetIndex] : data.Schedule.Engine;
+		var subject = targets[targetIndex];
 		title.Text = $"{clock}    /    {data.Roster[subject].Name.ToUpperInvariant()}    ·    {mode}   {sim.TimeScale}×";
-		string next = step == null ? "Stabled" : $"{step.Name}  ›  {step.Action}  ·  {step.Target}";
-		if (step?.Action == "stop") next += $"   {step.Lateness:0}s late";
-		stats.Text = $"{Engine.Speed * 3.6:F1} km/h    {steam.Pressure / 1000:F0} kPa    Water {steam.Water:F0} L    Fire {steam.Fire:P0}\n" +
-			$"Regulator {steam.Regulator:P0}    Cutoff {steam.Cutoff:P0}    Crew: {sim.Mood}\n{next}\nMorning local: {passengerNames}";
-		thought.Text = sim.Thought + (HasCoaches ? "\n" + sim.LastMessage : "");
+		string next = step == null ? "Changing jobs" : $"{step.Name}  ›  {step.Action}  ·  {step.Target}";
+		string plant = Engine.Steam is SteamState steam
+			? $"{steam.Pressure / 1000:F0} kPa    Tank {steam.Tank:F0} L    Coal {steam.Coal:F0} kg"
+			: Engine.Kind == "road" ? "Road service" : "Yard traction";
+		stats.Text = $"{Engine.Speed * 3.6:F1} km/h    {plant}\n{next}\nStopped {Engine.Idle:F1} s    Longest {Engine.MaxIdle:F1} s\n" +
+			$"{sim.Jobs.Count(j => j.Status == "assigned")} assignments   /   {sim.Jobs.Count(j => j.Status == "open")} open jobs";
+		thought.Text = Engine.Thought + "\n" + sim.Events.LastOrDefault(e => e.Kind != "thought")?.Text;
 		hint.Text = saver ? "SCREENSAVER    /    Any input to return" :
 			"F1  Free     F2  Cine     TAB  Vehicle     J  Duty     " + (source is EmbeddedWorldSource ? "+ / −  Time     " : "") + "H  Instruments     F11  Fullscreen";
 		if (++frames == 150 && screenshot != null)

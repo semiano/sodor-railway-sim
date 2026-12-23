@@ -18,11 +18,11 @@ sealed class RollingView
         parent.AddChild(root);
         float l = (float)stock.Length, w = (float)stock.Width, h = (float)stock.Height;
         bool engine = stock.Kind == "engine";
-        radius = engine ? (float)stock.Wheel / 2 : .44f;
+        radius = stock.Wheel > 0 ? (float)stock.Wheel / 2 : .44f;
         Art.Sign(root, stock.Name, new(0, h + .68f, 0), .011f);
         if (asset?.Texture is string file && Image.LoadFromFile(file) is { } image && !image.IsEmpty())
             texture = ImageTexture.CreateFromImage(image);
-        if (engine)
+        if (stock.WaterCapacity > 0)
         {
             smoke = new CpuParticles3D
             {
@@ -60,27 +60,85 @@ sealed class RollingView
         void Box(float x, float y, float z, float a, float b, float c, string color, bool skin = false) =>
             Mesh(root, new BoxMesh { Size = new(a, b, c) }, new(x, y, z), color, skin);
         Box(0, 1, 0, l - .55f, .32f, w - .2f, dark);
-        foreach (int side in new[] { -1, 1 })
+        if (stock.Kind != "road") foreach (int side in new[] { -1, 1 })
         {
             Box(side * (l / 2 - .37f), 1, 0, .21f, .38f, w - .07f, red);
             foreach (int sign in new[] { -1, 1 })
                 Cylinder(root, new(side * (l / 2 - .15f), 1, sign * .85f), .19f, .3f, dark, Vector3.Back);
         }
-        float[] axles = engine ? [-1.93f, 0, 1.93f] : stock.Kind == "coach" ? [-5.9f, -4.2f, 4.2f, 5.9f] : [-1.6f, 1.6f];
+        float[] axles = stock.Id switch
+        {
+            "percy" => [-1.45f, 1.45f],
+            "bertie" => [-2.65f, 2.51f],
+            "edward" => [-6.55f, -4.97f, -3.43f, .1f, 2.48f, 5.25f, 6.78f],
+            _ => engine ? [-1.93f, 0, 1.93f] : stock.Kind == "coach" ? [-5.9f, -4.2f, 4.2f, 5.9f] : [-1.6f, 1.6f]
+        };
         foreach (float x in axles)
         {
-            var axle = new Node3D { Position = new(x, radius, 0) };
+            float r = stock.Id == "edward" && (x < 0 || x > 4) ? .49f : radius;
+            var axle = new Node3D { Position = new(x, r, 0) };
             root.AddChild(axle);
             wheels.Add(axle);
             foreach (int sign in new[] { -1, 1 })
             {
-                Cylinder(axle, new(0, 0, sign * .75f), radius, .15f, "464947", Vector3.Right);
-                Cylinder(axle, new(0, 0, sign * .84f), radius * .88f, .05f, engine ? green : dark, Vector3.Right);
-                Cylinder(axle, new(0, 0, sign * .9f), radius * .2f, .08f, brass, Vector3.Right);
-                Mesh(axle, new BoxMesh { Size = new(radius * 1.55f, .08f, .04f) }, new(0, 0, sign * .9f), "b2ad93");
+                float z = stock.Kind == "road" ? 1.11f : .75f;
+                Cylinder(axle, new(0, 0, sign * z), r, .15f, "464947", Vector3.Right);
+                Cylinder(axle, new(0, 0, sign * (z + .09f)), r * .88f, .05f, engine ? green : dark, Vector3.Right);
+                Cylinder(axle, new(0, 0, sign * (z + .15f)), r * .2f, .08f, brass, Vector3.Right);
+                Mesh(axle, new BoxMesh { Size = new(r * 1.55f, .08f, .04f) }, new(0, 0, sign * (z + .15f)), "b2ad93");
             }
         }
-        if (engine)
+        if (stock.Id is "bertie" or "toby" or "diesel")
+        {
+            bool bus = stock.Kind == "road", tram = stock.Id == "toby";
+            string body = bus ? "b73e30" : tram ? "a06236" : "38434b";
+            float cab = bus || tram ? l - .65f : 2.6f, cx = bus || tram ? 0 : -2.4f;
+            Box(0, 1.35f, 0, l - .6f, 1.25f, w, body, true);
+            Box(cx, h - 1, 0, cab, 1.75f, w, bus ? cream : body, true);
+            Box(cx, h - .1f, 0, cab + .25f, .2f, w + .09f, dark);
+            foreach (int sign in new[] { -1, 1 })
+            {
+                for (float x = -.5f * cab + .63f; x < .5f * cab - .4f; x += 1.12f)
+                    Box(cx + x, h - .82f, sign * w * .5f, .92f, 1, .05f, "28424a");
+                Box(cx + sign * cab * .5f, h - .82f, 0, .06f, 1, w - .36f, "27434d");
+                if (tram)
+                {
+                    Box(0, .65f, sign * 1.19f, l - .88f, .98f, .1f, "585550");
+                    for (int j = -4; j <= 4; j++) Box(sign * (l * .5f - .23f), .54f, j * .27f, .14f, .91f, .11f, dark);
+                    for (int j = 0; j < 6; j++) Box(0, 1.18f + j * .19f, sign * w * .5f, l - .63f, .035f, .03f, "633f29");
+                }
+            }
+            if (tram) Cylinder(root, new(2.22f, h, 0), .23f, .61f, dark, Vector3.Up);
+            if (!tram && !bus)
+            {
+                Box(1.33f, 2.11f, 0, 4.8f, 1.54f, w - .4f, body, true);
+                for (int i = 0; i < 16; i++) Box(-.55f + i * .25f, 2.26f, 0, .1f, .88f, w - .35f, dark);
+                Box(3.78f, 2.08f, 0, .08f, 1.28f, 1.75f, "192427");
+            }
+        }
+        else if (stock.Id is "percy" or "edward")
+        {
+            bool tender = stock.Id == "edward";
+            string paint = tender ? "375786" : "47864f";
+            float nose = l / 2 - 1.1f, cab = tender ? -1.08f : -2.32f;
+            Cylinder(root, new((cab + nose) / 2, 2.19f, 0), .91f, nose - cab, paint, Vector3.Back);
+            Cylinder(root, new(nose, 2.19f, 0), .94f, 1.03f, dark, Vector3.Back);
+            Cylinder(root, new(nose - .3f, 3.3f, 0), .3f, 1.03f, dark, Vector3.Up);
+            Box(cab, 2.25f, 0, 2.12f, 2.24f, w, paint, true);
+            Box(cab, h - .13f, 0, 2.4f, .25f, w + .12f, dark);
+            Box(cab, 2.93f, 0, 1.67f, .91f, w + .05f, "294149");
+            if (tender)
+            {
+                Box(-5.14f, 2.1f, 0, 5.36f, 1.86f, w, paint, true);
+                Box(-5.14f, 3.03f, 0, 5, .38f, w - .24f, dark);
+            }
+            else
+            {
+                Cylinder(root, new(.43f, 2.26f, 0), 1.09f, 3.44f, paint, Vector3.Back);
+                Box(.43f, 1.86f, 0, 3.44f, .8f, 2.18f, paint, true);
+            }
+        }
+        else if (engine)
         {
             Cylinder(root, new(.86f, 2.22f, 0), .93f, 5.8f, green, Vector3.Back);
             Cylinder(root, new(3.53f, 2.22f, 0), .96f, 1.2f, dark, Vector3.Back);
@@ -111,9 +169,23 @@ sealed class RollingView
                 for (int i = -6; i <= 6; i++)
                     Box(i * 1.06f, 2.76f, side * w / 2, .84f, .94f, .05f, "28424a");
         }
+        else if (stock.Kind == "tank")
+        {
+            Cylinder(root, new(0, 2.09f, 0), .96f, l - .85f, "e7e4cd", Vector3.Back);
+            Box(0, 3, 0, .9f, .27f, .7f, dark, true);
+            foreach (int sign in new[] { -1, 1 }) Cylinder(root, new(sign * 1.7f, 2.09f, 0), 1, .14f, "495d6a", Vector3.Back);
+        }
+        else if (stock.Kind == "van")
+        {
+            Box(0, 2, 0, l - .67f, 1.86f, w, "78372b", true);
+            Box(0, 3, 0, l - .52f, .24f, w + .11f, dark);
+            Box(0, 1.96f, 0, 1.86f, 1.72f, w + .11f, "ab6852");
+        }
         else
         {
-            Box(0, 1.75f, 0, l - .65f, 1.26f, w, "8c6453", true);
+            string shade = stock.Kind switch { "hopper" => "a1a5a3", "coal" => "424955", _ => "8c6453" };
+            Box(0, 1.75f, 0, l - .65f, 1.26f, w, shade, true);
+            if (stock.Kind == "hopper") Box(0, 2.22f, 0, l - .45f, .48f, w + .2f, shade);
             Box(0, 2.38f, 0, l - .89f, .24f, w - .18f, "514f4a");
             for (int i = -2; i <= 2; i++) Box(i, 1.78f, 0, .1f, 1.33f, w + .05f, dark);
         }

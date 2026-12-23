@@ -35,12 +35,14 @@ sealed class Scenery(Node3D parent, Railway rail)
     readonly Dictionary<Vector2I, Task<Tile>> pending = [];
     readonly Dictionary<string, Material> paint = [];
     readonly Dictionary<Vector2I, List<(Node3D arm, string block)>> semaphores = [];
+    readonly Dictionary<Vector2I, List<(Node3D arm, string id)>> gates = [];
     sealed class Tile
     {
         public List<Vector3> Ground = [];
         public Dictionary<string, List<Transform3D>> Boxes = [];
         public List<(Vector3, string)> Signs = [];
         public List<(Vector3, string)> Signals = [];
+        public List<(Vector3, string)> Gates = [];
         public void Box(string color, Vector3 pos, Vector3 size, float yaw = 0, float grade = 0)
         {
             if (!Boxes.TryGetValue(color, out var list)) Boxes[color] = list = [];
@@ -49,13 +51,13 @@ sealed class Scenery(Node3D parent, Railway rail)
         }
     }
     static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
-    public void Stream(Point camera, Point origin, string[] granted)
+    public void Stream(Point camera, Point origin, string[] granted, GateState[] crossings)
     {
         var center = new Vector2I((int)Math.Floor(camera.X / Size), (int)Math.Floor(camera.Z / Size));
         bool Near(Vector2I id) => Math.Abs(id.X - center.X) <= 1 && Math.Abs(id.Y - center.Y) <= 1;
         foreach (var (id, node) in visible.ToArray())
         {
-            if (!Near(id)) { node.QueueFree(); visible.Remove(id); semaphores.Remove(id); }
+            if (!Near(id)) { node.QueueFree(); visible.Remove(id); semaphores.Remove(id); gates.Remove(id); }
             else node.Position = (Corner(id) - origin).Vec();
         }
         int budget = 1;
@@ -72,6 +74,9 @@ sealed class Scenery(Node3D parent, Railway rail)
         foreach (var group in semaphores.Values)
             foreach (var (arm, block) in group)
                 arm.Rotation = new(granted.Contains(block) ? -.7f : 0, 0, 0);
+        foreach (var group in gates.Values)
+            foreach (var (arm, gate) in group)
+                arm.Rotation = new(0, 0, crossings.Single(c => c.Id == gate).Closed ? 0 : 1.5f);
         for (int radius = 0; radius <= 1; radius++)
             for (int x = -radius; x <= radius; x++)
                 for (int z = -radius; z <= radius; z++)
@@ -108,6 +113,20 @@ sealed class Scenery(Node3D parent, Railway rail)
             node.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ColorOf(color) });
         }
         foreach (var (pos, name) in t.Signs) Art.Sign(node, name, pos, .018f);
+        gates[id] = [];
+        foreach (var (pos, gate) in t.Gates)
+        {
+            var arm = new Node3D { Position = pos };
+            node.AddChild(arm);
+            for (int i = 0; i < 8; i++)
+                arm.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new(.81f, .2f, .2f) },
+                    Position = new(.4f + i * .81f, 0, 0),
+                    MaterialOverride = ColorOf(i % 2 == 0 ? "ae3033" : "fff2d7")
+                });
+            gates[id].Add((arm, gate));
+        }
         semaphores[id] = [];
         foreach (var (pos, block) in t.Signals)
         {
@@ -151,7 +170,9 @@ sealed class Scenery(Node3D parent, Railway rail)
         {
             double u = x + corner.X, v = z + corner.Z;
             var (y, track) = Profile(u);
-            double hills = Math.Clamp((Math.Abs(track - v) - 35) / 130, 0, 1) *
+            if (u is > 0 and < 850 && v > 25)
+                y *= Math.Max(Math.Clamp((u - 675) / 175, 0, 1), Math.Clamp((48 - v) / 23, 0, 1));
+            double hills = Math.Clamp((Math.Abs(track - v) - 140) / 130, 0, 1) *
                 (19 + 12 * Math.Sin(u * .015 + v * .01) + 8 * Math.Cos(v * .037));
             return new(x, (float)(y - .32 + hills), z);
         }
@@ -166,7 +187,7 @@ sealed class Scenery(Node3D parent, Railway rail)
         for (int i = 0; i < 550; i++)
         {
             int x = rng.Next(Size), z = rng.Next(Size);
-            if (Math.Abs(Profile(x + corner.X).z - z - corner.Z) < 30) continue;
+            if (Math.Abs(Profile(x + corner.X).z - z - corner.Z) < 115) continue;
             var p = Land(x, z);
             float h = rng.Next(5, 13);
             t.Box("614834", p + Vector3.Up * (h * .22f), new(.65f, h * .65f, .65f));
@@ -185,16 +206,90 @@ sealed class Scenery(Node3D parent, Railway rail)
                 var p = (pose.Position - corner).Vec();
                 float a = (float)pose.Yaw, g = (float)pose.Grade;
                 var side = new Vector3(-MathF.Sin(a), 0, MathF.Cos(a));
+                if (edge.Road)
+                {
+                    t.Box("696660", p + Vector3.Down * .14f, new(.94f, .22f, 6.2f), a, g);
+                    if ((int)s % 8 < 3) t.Box("efdeb9", p + Vector3.Down * .02f, new(.82f, .03f, .12f), a, g);
+                    continue;
+                }
                 t.Box("59473d", p + Vector3.Down * .17f, new(.24f, .13f, 2.55f), a, g);
                 float half = (float)rail.Route.Gauge.Metres / 2 + .035f;
                 foreach (int sign in new[] { -1, 1 })
                     t.Box("858587", p + side * (half * sign) + Vector3.Down * .06f, new(.75f, .13f, .07f), a, g);
                 t.Box("827a68", p + Vector3.Down * .35f, new(.78f, .25f, 3.55f), a, g);
-                if (Math.Round(s / .72) % 7 == 0 && edge.Length > 500)
+                if (Math.Round(s / .72) % 7 == 0 && edge.Length > 500 && pose.Position.X > 5000)
                 {
                     t.Box("765238", p + side * 10 + Vector3.Up * .45f, new(.14f, 1.45f, .14f));
                     t.Box("987452", p + side * 10 + Vector3.Up * .8f, new(5.2f, .14f, .1f), a, g);
                 }
+            }
+        }
+        foreach (var crossing in rail.Route.Crossings)
+        {
+            var at = nodes.Single(n => n.Id == crossing.Id).Position;
+            if (!In(at)) continue;
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var pole = (at - corner).Vec() + new Vector3(-3.2f + sign * 9, .7f, sign * 5);
+                t.Box("e3d4af", pole, new(.36f, 2, .36f));
+                t.Gates.Add((pole + Vector3.Up * .67f, crossing.Id));
+            }
+        }
+        foreach (var site in rail.Route.Industries)
+        {
+            var at = nodes.Single(n => n.Id == site.Id).Position;
+            if (!In(at)) continue;
+            var p = (at - corner).Vec();
+            void B(string c, float x, float y, float z, float l, float h, float w) =>
+                t.Box(c, p + new Vector3(x, y, z), new(l, h, w));
+            const string brick = "9c5746", iron = "435354", ochre = "cb8c3d", trim = "f8e6ba";
+            t.Signs.Add((p + new Vector3(0, 7, -3), site.Id.ToUpperInvariant()));
+            switch (site.Kind)
+            {
+                case "quarry":
+                    for (int j = -7; j <= 7; j++)
+                        for (int k = 0; k < 4; k++)
+                            B((j + k) % 2 == 0 ? "857d73" : "958b7f", j * 12, k * 5 + 2, 24 + k * 6, 13, 6, 10);
+                    foreach (int i in new[] { -1, 1 })
+                    {
+                        B(iron, 10, 4, i * 2.6f, .55f, 8, .55f);
+                        B(iron, 15, 4, i * 2.6f, .55f, 8, .55f);
+                    }
+                    B(ochre, 12.5f, 6, 0, 6, 2, 6);
+                    B(iron, 12.5f, 8, 0, 8, 2, 7);
+                    B("a59f96", 12.5f, 9.2f, 0, 7, .6f, 6);
+                    break;
+                case "quay":
+                    B("498b9d", 10, -.19f, 37, 206, .24f, 42);
+                    B("98816b", 10, .08f, 13, 190, .6f, 6);
+                    for (int i = -6; i <= 6; i++) B(iron, i * 14, .55f, 15, 1, 1, 1);
+                    B(iron, 2, 6, 12, 2, 12, 2);
+                    B(ochre, 2, 11, 12, 4, 3, 4);
+                    B(ochre, 2, 13, 16, 1.1f, 1, 23);
+                    B(iron, 2, 9, 26, .1f, 8, .1f);
+                    B(iron, 2, 5, 26, .8f, .6f, .8f);
+                    for (int i = 0; i < 5; i++) B(i % 2 == 0 ? brick : ochre, 20 + i * 3, 1.8f, 12, 2.8f, 3, 2.8f);
+                    break;
+                case "shed":
+                    float side = site.Id == "JunctionShed" ? -1 : 1;
+                    B(brick, 0, 3, 5 * side, 4, 6, 4);
+                    B("4a737a", 0, 7, 5 * side, 5.2f, 2.8f, 5.2f);
+                    B(iron, 0, 5, 2 * side, .4f, .4f, 5);
+                    B("765c48", -8, 1.7f, 5 * side, 8, 3.6f, 5);
+                    B("343737", -8, 3.7f, 5 * side, 7, .9f, 4);
+                    break;
+                case "dairy":
+                    B(trim, 0, 3, 14, 23, 6, 12);
+                    B(brick, 0, 6, 14, 25, .6f, 13);
+                    B("47716a", 0, 2, 7.9f, 4, 4, .2f);
+                    for (int j = 0; j < 3; j++) B("cbd3cc", 15 + j * 4, 4, 13, 3.3f, 8, 3.3f);
+                    break;
+                default:
+                    float offset = site.Kind == "exchange" ? -1 : 1;
+                    B(brick, 0, 2, 6 * offset, 15, 4, 5);
+                    B(iron, 0, 4.2f, 6 * offset, 17, .5f, 6);
+                    B(trim, -2, 1.6f, 3.4f * offset, 4, 3.3f, .2f);
+                    break;
             }
         }
         foreach (var n in nodes.Where(n => n.Station && In(n.Position)))

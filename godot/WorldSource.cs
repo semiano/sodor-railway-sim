@@ -107,6 +107,7 @@ sealed class RemoteWorldSource(string root, string address) : IWorldSource
                 return v with
                 {
                     Position = Point.Mix(v.Position, end.Position, t),
+                    WheelTravel = Mix(v.WheelTravel, end.WheelTravel),
                     Heading = v.Heading + Math.IEEERemainder(end.Heading - v.Heading, Math.Tau) * t,
                     Grade = Mix(v.Grade, end.Grade), Speed = Mix(v.Speed, end.Speed)
                 };
