@@ -28,6 +28,7 @@ public sealed class WorldService : BackgroundService
         sodor_step_ms {Volatile.Read(ref stepMs):F5}
         sodor_clients {clients.Count}
         sodor_block_conflicts_total {sim.Dispatcher.Conflicts}
+        sodor_crossing_conflicts_total {sim.Dispatcher.CrossingConflicts}
 
         """);
 

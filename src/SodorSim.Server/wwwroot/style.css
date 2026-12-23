@@ -35,3 +35,20 @@ ol { list-style:none; overflow-y:auto; height:177px; margin:0; padding:4px 20px 
 li { padding:9px 0; border-bottom:1px solid #e2e9e3; line-height:1.35; font-size:14px; overflow-wrap:anywhere }
 time { font:13px Consolas,monospace; color:#187369; margin-right:12px }
 @media(max-width:800px) { .columns { grid-template-columns:1fr } .legend { gap:12px } }
+.legend span:nth-child(6)::before { background:#8cd5ff }
+#gates { color:#b9ebe1; font-size:14px }
+main { margin:14px auto }
+.map { margin:12px 0 }
+.bar { padding:10px 17px }
+.legend { padding:4px 15px 10px }
+.columns { gap:12px }
+article { display:flex;align-items:center;gap:8px;padding:7px 15px;border-bottom:1px solid #e2e9e3;font-size:14px }
+article b { min-width:65px }
+article span:last-child { margin-left:auto;color:#396a61;font-variant-numeric:tabular-nums }
+#jobs { max-height:222px;overflow:auto }
+#jobs b { text-transform:uppercase;letter-spacing:.05em;font-size:11px;color:#126f61 }
+#jobs [data-status="open"] b { color:#aa5908 }
+#jobs [data-status="done"] b { color:#60737b }
+#stock { display:grid;grid-template-columns:1fr 1fr }
+#stock article { padding:5px 15px }
+canvas { height:210px }

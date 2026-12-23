@@ -15,12 +15,15 @@
       <div class="clock"><small>SIMULATION TIME</small><strong id="clock">--:--:--</strong></div>
     </section>
     <section class="map">
-      <div class="bar"><h2>Line diagram</h2><span id="tick"></span></div>
+      <div class="bar"><h2>Line diagram</h2><span id="gates"></span><span id="tick"></span></div>
       <canvas aria-label="Live schematic of track, stations and vehicles"></canvas>
-      <div class="legend"><span>Track</span><span>Occupied</span><span>Engine</span><span>Coaches</span><span>Wagons</span></div>
+      <div class="legend"><span>Track</span><span>Occupied</span><span>Engine</span><span>Coaches</span><span>Wagons</span><span>Road / bus</span></div>
     </section>
     <div class="columns">
-      <section><div class="bar"><h2>Engines</h2><small id="count"></small></div><div id="engines"></div></section>
+      <section><div class="bar"><h2>On duty</h2><small id="count"></small></div><div id="engines"></div></section>
+      <section><div class="bar"><h2>Controller’s job board</h2><small id="queue"></small></div>
+        <div id="jobs"></div></section>
+      <section><div class="bar"><h2>Lineside stock</h2><small>UNITS / CAPACITY</small></div><div id="stock"></div></section>
       <section><div class="bar"><h2>Agent &amp; traffic log</h2><small>NEWEST FIRST</small></div>
         <ol id="log" aria-live="polite"></ol>
       </section>

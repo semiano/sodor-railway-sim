@@ -12,6 +12,15 @@ function log(seconds, text) {
   if ($("log").children.length > 100) $("log").lastChild.remove();
 }
 
+function row(title, value, detail) {
+  const line = document.createElement("article");
+  const tag = document.createElement("b"), info = document.createElement("span");
+  tag.textContent = title;
+  info.textContent = detail;
+  line.append(tag, value, info);
+  return line;
+}
+
 function update(frame) {
   const now = performance.now();
   previous = state;
@@ -22,24 +31,21 @@ function update(frame) {
   $("status").className = "live";
   $("clock").textContent = clock(state.simTime);
   $("tick").textContent = `${state.timeScale}×   /   TICK ${frame.tick.toLocaleString()}`;
-  const engines = state.vehicles.filter(v => v.steam);
+  const engines = state.vehicles.filter(v => v.id === v.consist);
   $("count").textContent = `${engines.length} ON LINE`;
-  $("engines").replaceChildren(...engines.map(v => {
-    const article = document.createElement("article");
-    const duty = v.duty;
-    article.innerHTML = `<h3></h3><p></p><dl><dt>Speed</dt><dd></dd><dt>Pressure</dt><dd></dd><dt>Lateness</dt><dd></dd></dl>`;
-    article.querySelector("h3").textContent = v.name;
-    article.querySelector("p").textContent = duty ? `${duty.name} · ${duty.action} → ${duty.target}` : "Stabled";
-    const fields = article.querySelectorAll("dd");
-    fields[0].textContent = `${(v.speed * 3.6).toFixed(1)} km/h`;
-    fields[1].textContent = `${Math.round(v.steam.pressure / 1000)} kPa`;
-    fields[2].textContent = `${Math.round(duty?.lateness || 0)} s`;
-    return article;
+  $("engines").replaceChildren(...engines.map(v => row(v.name,
+    v.duty ? `${v.duty.name} → ${v.duty.target}` : "Changing jobs",
+    v.speed > .01 ? `${(v.speed * 3.6).toFixed(1)} km/h` : `${v.idle.toFixed(0)} s stopped`)));
+  $("queue").textContent = ["open","assigned","done"].map(s =>
+    `${state.jobs.filter(j => j.status === s).length} ${s}`).join(" · ").toUpperCase();
+  $("jobs").replaceChildren(...state.jobs.map(j => {
+    const line = row(j.status, `${j.type} · ${j.from} → ${j.to}`, engines.find(v => v.id === j.engine)?.name || `P${j.priority}`);
+    line.dataset.status = j.status;
+    return line;
   }));
-  if (!previous) {
-    if (state.lastMessage) log(state.simTime, state.lastMessage);
-    log(state.simTime, state.thought);
-  }
+  $("stock").replaceChildren(...state.industries.map(s => row(s.id, "", `${s.stock} / ${s.capacity}`)));
+  $("gates").textContent = state.crossings.map(c => `${c.id}: ${c.closed ? "closed" : "open"}`).join("   ·   ");
+  if (!previous) for (const e of state.events) log(e.tick / tickRate, e.text);
 }
 
 function draw(now) {
@@ -52,79 +58,71 @@ function draw(now) {
   }
   ctx.setTransform(ratio,0,0,ratio,0,0);
   ctx.clearRect(0,0,w,h);
-  const nodes = world.route.nodes;
-  const xs = nodes.map(p => p.x), zs = nodes.map(p => p.z);
-  const x = p => 66 + (w-132)*(p.x-Math.min(...xs))/(Math.max(...xs)-Math.min(...xs) || 1);
-  const y = p => 85 + (h-155)*(p.z-Math.min(...zs))/(Math.max(...zs)-Math.min(...zs) || 1);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "#ffffff0d";
-  ctx.beginPath();
-  for(let i=0;i<w;i+=32) { ctx.moveTo(i,0); ctx.lineTo(i,h); }
-  for(let i=0;i<h;i+=32) { ctx.moveTo(0,i); ctx.lineTo(w,i); }
-  ctx.stroke();
-  ctx.lineCap = "round";
-  for (const occupied of [false,true]) for (const block of world.blocks) {
-    if (state.occupied.includes(block.id) !== occupied) continue;
-    ctx.beginPath();
-    for (const p of block.points) ctx.lineTo(x(p),y(p));
-    ctx.strokeStyle = occupied ? "#ff946d" : "#95b9b2";
-    ctx.lineWidth = occupied ? 7 : 4;
-    ctx.stroke();
-  }
-  ctx.textAlign = "center";
-  ctx.font = "600 15px Segoe UI, sans-serif";
-  for (const p of nodes.filter(n => n.station)) {
-    ctx.beginPath();
-    ctx.arc(x(p),y(p),7,0,Math.PI*2);
-    ctx.fillStyle = "#153b3d"; ctx.fill();
-    ctx.strokeStyle = "#fff9e9"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = "#fff9e9";
-    ctx.fillText(p.id,x(p),y(p)+32);
-  }
   const t = Math.min(1,(now-received)/period);
-  const vehicles = state.vehicles.map(v => {
-    const a = previous?.vehicles.find(u => u.id === v.id)?.position || v.position;
-    return { v, x:x(a)+(x(v.position)-x(a))*t, y:y(a)+(y(v.position)-y(a))*t };
-  }).sort((a,b) => a.x-b.x);
-  // Keep adjacent vehicles legible even when a coach spans only one map pixel.
-  let last = -Infinity;
-  for (const p of vehicles) {
-    const dx = Math.max(last+14,p.x-14);
-    last = dx;
-    ctx.beginPath(); ctx.moveTo(p.x,p.y-9); ctx.lineTo(dx,p.y-26);
-    ctx.strokeStyle = "#c1d8cf"; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = p.v.steam ? "#ffcb65" : world.schedule.coaches.includes(p.v.id) ? "#6ee0c5" : "#c3affb";
-    ctx.fillRect(dx-6,p.y-38,12,12);
-    if (p.v.steam) ctx.fillText(p.v.name,dx,p.y-47);
+  const node = id => world.route.nodes.find(n => n.id === id);
+  const x = p => w * (.27 + .57 * p.x/14100);
+  ctx.font = "600 13px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  function line(a,b,y,color,width=3) {
+    ctx.beginPath(); ctx.moveTo(a,y); ctx.lineTo(b,y);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  }
+  // Expand short freight districts into independent lanes at each terminus.
+  const lanes = {
+    main:[.27,.84,55], road:[.27,x(node("Toryreck"))/w,156],
+    exchange:[.04,.215,45], yard:[.04,.215,105], wharf:[.04,.215,165], tramway:[.77,.96,165]
+  };
+  for (const d of world.schedule.districts) {
+    const [a,b,y] = lanes[d.path], road = d.path === "road";
+    const [left,right] = [node(d.stops[0]).x,node(d.stops.at(-1)).x].sort((m,n) => m-n);
+    const project = u => w*(a+(b-a)*(u-left)/(right-left));
+    line(w*a,w*b,y,road ? "#8cd5ff" : "#95b9b2");
+    const path = world.schedule.paths[d.path];
+    for (let i = 1; i < path.length; i++) {
+      if (state.occupied.includes(`${path[i-1]}:${path[i]}`))
+        line(project(node(path[i-1]).x),project(node(path[i]).x),y,"#ff946d",5);
+    }
+    for (const id of d.stops) {
+      const px = project(node(id).x);
+      ctx.fillStyle = "#fff9e9";
+      ctx.fillRect(px-3,y-4,6,8);
+      ctx.fillText(id.replace(/Bus$/, ""),px,y+20);
+    }
+    for (const v of state.vehicles.filter(v => d.wagons.includes(v.id) || v.id === d.engine)) {
+      const start = previous?.vehicles.find(u => u.id === v.id)?.position.x ?? v.position.x;
+      const px = project(start + (v.position.x - start)*t);
+      const engine = v.id === d.engine;
+      ctx.fillStyle = road ? "#8cd5ff" : engine ? "#ffcb65" : v.kind === "coach" ? "#6ee0c5" : "#c3affb";
+      if (engine) ctx.fillText(v.name,Math.max(30,Math.min(w-30,px)),y-18);
+      ctx.fillRect(px-5,engine ? y-13 : y-5,10,10);
+    }
+  }
+  for (const c of state.crossings) {
+    const px = x(node(c.id));
+    ctx.fillStyle = c.closed ? "#ff946d" : "#6ee0c5";
+    ctx.fillRect(px-1,81,2,51);
+    ctx.fillText("×",px,148);
   }
 }
 
-async function connect() {
-  function retry() {
+function connect() {
+  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  socket.onclose = () => {
     $("status").className = "";
     $("status").textContent = "Reconnecting";
     setTimeout(connect, backoff);
     backoff = Math.min(15000, backoff*2);
-  }
-  try {
-    const response = await fetch("/api/world", {cache:"no-store"});
-    const map = await response.json();
-    if (map.v !== 1) throw new Error("Unsupported protocol");
-    world = map.data;
-    state = previous = null;
-    const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-    socket.onclose = retry;
-    socket.onmessage = ({data}) => {
-      const frame = JSON.parse(data);
-      if (frame.v !== 1) return socket.close();
-      switch(frame.type) {
-        case "hello": tickRate = frame.data.tickRate; break;
-        case "world": world = frame.data; break;
-        case "event": log(frame.tick/tickRate, frame.data.text); break;
-        case "snapshot": backoff = 500; update(frame); break;
-      }
-    };
-  } catch { retry(); }
+  };
+  socket.onmessage = ({data}) => {
+    const frame = JSON.parse(data);
+    if (frame.v !== 2) return socket.close();
+    switch(frame.type) {
+      case "hello": tickRate = frame.data.tickRate; break;
+      case "world": world = frame.data; state = previous = null; $("log").replaceChildren(); break;
+      case "event": if (state) log(frame.tick/tickRate, frame.data.text); break;
+      case "snapshot": backoff = 500; update(frame); break;
+    }
+  };
 }
 connect();
 requestAnimationFrame(draw);
