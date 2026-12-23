@@ -1,0 +1,120 @@
+<#
+.SYNOPSIS
+  Starts the Sodor 3D viewer, by default connected to the local Docker simulation server.
+
+.DESCRIPTION
+  Remote mode (default):
+    1. docker compose up -d for the sodor-sim server (builds the image if missing or with -Rebuild)
+    2. waits for http://localhost:8080/healthz
+    3. builds the Godot C# viewer
+    4. imports the Godot project on first run
+    5. launches Godot with --server <url>
+  Standalone mode runs the viewer with its embedded simulation and skips Docker.
+
+.EXAMPLE
+  .\scripts\start-viewer.ps1
+.EXAMPLE
+  .\scripts\start-viewer.ps1 -Mode Standalone
+.EXAMPLE
+  .\scripts\start-viewer.ps1 -Rebuild -Fullscreen
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('Remote', 'Standalone')]
+    [string]$Mode = 'Remote',
+    [string]$Server = 'ws://localhost:8080/ws',
+    [string]$HealthUrl = 'http://localhost:8080/healthz',
+    [string]$GodotPath = $env:SODOR_GODOT,
+    [switch]$Rebuild,
+    [switch]$NoBuild,
+    [switch]$Fullscreen,
+    [int]$HealthTimeoutSeconds = 120
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$godotProject = Join-Path $repo 'godot'
+
+function Step([string]$message) { Write-Host "==> $message" -ForegroundColor Cyan }
+
+# .NET 10 SDK: Godot 4.8 .NET needs it both to build and to host C# at runtime.
+$localSdk = Join-Path $repo '.tools\sdk10'
+if (Test-Path (Join-Path $localSdk 'dotnet.exe')) {
+    $env:DOTNET_ROOT = $localSdk
+    $env:PATH = "$localSdk;$env:PATH"
+}
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+if (-not $dotnet) { throw 'dotnet not found. Install the .NET 10 SDK or place it in .tools\sdk10.' }
+$sdks = & $dotnet.Source --list-sdks
+if (-not ($sdks | Where-Object { $_ -match '^10\.' })) {
+    throw "The .NET 10 SDK is required by Godot 4.8 .NET. Found: $($sdks -join ', ')"
+}
+
+# Godot 4.8 stable .NET (GUI executable, not the console wrapper).
+if (-not $GodotPath) {
+    $candidate = Get-ChildItem (Join-Path $repo '.tools\godot') -Recurse -Filter 'Godot_v4.8-stable_mono_win64.exe' -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($candidate) { $GodotPath = $candidate.FullName }
+    else {
+        $cmd = Get-Command 'Godot_v4.8-stable_mono_win64.exe' -ErrorAction SilentlyContinue
+        if ($cmd) { $GodotPath = $cmd.Source }
+    }
+}
+if (-not $GodotPath -or -not (Test-Path $GodotPath)) {
+    throw 'Godot 4.8 stable .NET not found. Put it under .tools\godot, add it to PATH, or pass -GodotPath / set SODOR_GODOT.'
+}
+$godotConsole = $GodotPath -replace '\.exe$', '_console.exe'
+if (-not (Test-Path $godotConsole)) { $godotConsole = $GodotPath }
+
+if ($Mode -eq 'Remote') {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'docker not found. Start Docker Desktop or use -Mode Standalone.' }
+    docker info --format '{{.ServerVersion}}' *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker engine is not running. Start Docker Desktop or use -Mode Standalone.' }
+
+    Push-Location $repo
+    try {
+        Step 'Starting the sodor-sim server (docker compose)'
+        if ($Rebuild) { docker compose up -d --build } else { docker compose up -d }
+        if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed.' }
+    }
+    finally { Pop-Location }
+
+    Step "Waiting for $HealthUrl"
+    $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
+    $healthy = $false
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $response = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -eq 200) { $healthy = $true; break }
+        }
+        catch { }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $healthy) { throw "Server did not become healthy within $HealthTimeoutSeconds s. Check: docker compose logs sodor-sim" }
+    Write-Host '    Server healthy. Dashboard: http://localhost:8080'
+}
+
+if (-not $NoBuild) {
+    Step 'Building the Godot C# viewer'
+    & $dotnet.Source build (Join-Path $godotProject 'SodorPilot.csproj') -nologo -v:q
+    if ($LASTEXITCODE -ne 0) { throw 'Viewer build failed.' }
+}
+
+if (-not (Test-Path (Join-Path $godotProject '.godot'))) {
+    Step 'First run: importing the Godot project (headless)'
+    & $godotConsole --headless --path $godotProject --editor --quit-after 180 | Out-Null
+}
+
+$godotArgs = @('--path', "`"$godotProject`"")
+if ($Fullscreen) { $godotArgs += '--fullscreen' }
+if ($Mode -eq 'Remote') {
+    $godotArgs += @('--', '--server', $Server)
+}
+else {
+    Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
+}
+
+Step "Launching the 3D viewer ($Mode)"
+$process = Start-Process -FilePath $GodotPath -ArgumentList $godotArgs -WorkingDirectory $repo -PassThru
+Write-Host "    Viewer PID $($process.Id). Keys: F1 free cam, F2 auto-cam, Tab vehicle, J duty, H HUD, F11 fullscreen."
+if ($Mode -eq 'Remote') { Write-Host '    Stop the server later with: docker compose down' }

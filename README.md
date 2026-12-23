@@ -27,6 +27,24 @@ the host port is published on IPv4 loopback only. No GPU or Godot install is
 needed for this mode. See [runtime and protocol](docs/RUNTIME.md) for
 configuration, operations and the path to public hosting.
 
+## Launch the 3D viewer (one step)
+
+Double-click `scripts\start-viewer.cmd`, or from PowerShell:
+
+```powershell
+.\scripts\start-viewer.ps1                    # server + connected viewer
+.\scripts\start-viewer.ps1 -Mode Standalone   # embedded sim, no Docker
+.\scripts\start-viewer.ps1 -Rebuild           # rebuild the server image first
+.\scripts\start-viewer.ps1 -Fullscreen
+```
+
+The script starts the `sodor-sim` container and waits for `/healthz`, then
+builds the Godot C# viewer, imports the project on first run and launches
+Godot with `--server ws://localhost:8080/ws`. It looks for the .NET 10 SDK
+in `.tools\sdk10` (otherwise `PATH`) and for Godot 4.8 .NET in `.tools\godot`,
+on `PATH`, in `-GodotPath` or in `SODOR_GODOT`. Stop the server with
+`docker compose down`.
+
 ## Build and run
 
 Use the [Microsoft .NET SDK](https://dotnet.microsoft.com/download) and
