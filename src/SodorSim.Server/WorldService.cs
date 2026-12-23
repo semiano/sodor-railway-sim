@@ -42,16 +42,17 @@ public sealed class WorldService : BackgroundService
     readonly Ledger ledger;
     readonly ConcurrentQueue<Broadcast> log = new();
     readonly Booth booth = new();
-    readonly Queue<string> memory = new();
     volatile Broadcast? plan;
     long sequence, aiDecisions, fallbacks, repairs;
     int lastLatency;
-    Task<Commentary>? pending;
+    long exchanges, scripted, spoken;
     double holdUntil;
     CancellationTokenSource? session;
     int Viewers => clients.Values.Count(c => c.Watching);
     public object Control => new { plan, decisions = log.Reverse(), viewers = Viewers, booth.Energy,
-        budget = ledger.Read(), limit = Ledger.Limit, configured = studio.Enabled };
+        budget = ledger.Read(), limit = Ledger.Limit, configured = studio.Enabled, exchanges, spoken,
+        rejects = director.Rejections, pipeline = Pipeline };
+    double Pipeline => director.Prepared == 0 ? 0 : (double)director.Hits / director.Prepared;
     public string BroadcastMetrics => MetricsFor(ledger.Read());
     string MetricsFor(Ledger.Entry budget) => FormattableString.Invariant($"""
         sodor_broadcast_viewers {Viewers}
@@ -59,6 +60,16 @@ public sealed class WorldService : BackgroundService
         sodor_broadcast_spend_usd {budget.Spent:F9}
         sodor_broadcast_budget_reached {(budget.Reached ? 1 : 0)}
         sodor_broadcast_lines_total {sequence}
+        sodor_broadcast_exchanges_total {exchanges}
+        sodor_broadcast_lines_spoken_total {spoken}
+        sodor_broadcast_average_lines {(exchanges == 0 ? 0 : (double)scripted / exchanges):F3}
+        sodor_broadcast_repetition_rejects_total {director.Rejections}
+        sodor_broadcast_pipeline_hit_rate {Pipeline:F3}
+        sodor_narrator_ai_decisions {aiDecisions}
+        sodor_narrator_fallbacks {fallbacks}
+        sodor_narrator_repairs {repairs}
+        sodor_narrator_latency_ms {lastLatency}
+        sodor_narrator_spend_usd {budget.Director:F9}
         sodor_director_ai_decisions {aiDecisions}
         sodor_director_fallbacks {fallbacks}
         sodor_director_repairs {repairs}
@@ -69,11 +80,11 @@ public sealed class WorldService : BackgroundService
 
         """);
 
-    public WorldService(IConfiguration config, Studio studio, Ledger ledger, IDirectorBrain brain)
+    public WorldService(IConfiguration config, Studio studio, Ledger ledger, INarrator brain)
     {
         this.studio = studio;
         this.ledger = ledger;
-        director = new(brain, ledger);
+        director = new(brain, ledger, studio);
         rate = config.GetValue("SODOR_TIME_SCALE", 1d);
         int hz = config.GetValue("SODOR_SNAPSHOT_HZ", 10);
         int max = config.GetValue("SODOR_MAX_CLIENTS", 16);
@@ -85,6 +96,7 @@ public sealed class WorldService : BackgroundService
         latest = Capture();
         sim.Event += e =>
         {
+            director.History.Observe(e);
             var bytes = Protocol.Encode("event", sim.Ticks, e);
             foreach (var box in clients.Values) box.Publish(bytes, false);
         };
@@ -111,7 +123,6 @@ public sealed class WorldService : BackgroundService
         session?.Cancel();
         session?.Dispose();
         session = null;
-        pending = null;
         holdUntil = 0;
     }
     void Publish(bool refresh)
@@ -125,27 +136,11 @@ public sealed class WorldService : BackgroundService
         if (paused) return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
         double now = clock.Elapsed.TotalSeconds;
         bool watching = Viewers > 0;
-        if (!watching)
-        {
-            StopProduction();
-            booth.Poll(now, false, []);
-        }
+        booth.Observe(now, watching, state.Events);
+        if (!watching) StopProduction();
         else session ??= new();
-        if (pending is { IsCompleted: true })
-        {
-            if (session != null && pending.IsCompletedSuccessfully)
-            {
-                var line = pending.Result;
-                memory.Enqueue($"{line.Speaker}: {line.Text}");
-                holdUntil = now + line.Duration;
-                if (memory.Count > 6) memory.Dequeue();
-                booth.Finish(now, line.Duration);
-                var bytes = Protocol.Encode("commentary", sim.Ticks, line);
-                foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
-            }
-            pending = null;
-        }
-        var current = director.Poll(state, now, session?.Token, pending != null || now < holdUntil, booth.Energy, memory);
+        var current = director.Poll(state, now, session?.Token, now < holdUntil, booth.Energy,
+            director.History.Recent, preRoll: now >= holdUntil - 5);
         if (current != plan)
         {
             plan = current;
@@ -155,55 +150,37 @@ public sealed class WorldService : BackgroundService
             lastLatency = current.LatencyMs;
             log.Enqueue(current);
             if (log.Count > 20) log.TryDequeue(out _);
-            Console.WriteLine($"Director {JsonSerializer.Serialize(current, Protocol.Json)}");
+            Console.WriteLine($"Narrator {JsonSerializer.Serialize(current, Protocol.Json)}");
             var bytes = Protocol.Encode("broadcast", sim.Ticks, current);
             foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
         }
-        if (session != null && pending == null && !director.AwaitingDirection && director.Cue?.Speaker != "silence")
+        if (session != null && director.ConsumeCue() is { Lines.Length: > 0 } d)
         {
-            var visible = current.Slots.Select(s => state.Vehicles.First(v => v.Id == s.Target)).ToArray();
-            var events = state.Events.Where(e => state.SimTime - e.Tick * Simulation.Dt < 10 &&
-                Director.Heat(e.Kind) > 0 && visible.Any(v => e.Text.Contains(v.Name))).ToArray();
-            if (booth.Poll(now, true, events) is Cue cue)
-            {
-                var token = session.Token;
-                var id = ++sequence;
-                var direction = director.ConsumeCue();
-                if (direction != null) cue = cue with { Speaker = direction.Speaker };
-                var recent = memory.ToArray();
-                pending = Task.Run(() => Produce(id, cue, visible, events, direction, recent, token), token);
-            }
+            director.History.Remember(d.Lines);
+            exchanges++;
+            scripted += d.Lines.Length;
+            holdUntil = now + 3;
+            foreach (var line in director.Clips) Air(line with { Exchange = current.Sequence });
+            booth.Finish(now, holdUntil - now);
+        }
+        else if (session != null && now >= holdUntil && !director.AwaitingDirection && director.Offline
+            && booth.Poll(now, true, []) is Cue cue)
+        {
+            var text = Booth.Offline(cue, state.Vehicles.First(v => v.Id == current.Slots[0].Target));
+            holdUntil = now;
+            Air(new(0, cue.Speaker, text, null, Math.Max(3, text.Length / 14d), cue.Priority));
+            booth.Finish(now, holdUntil - now);
         }
         return new(sim.Ticks, sim.Time, Protocol.Encode("snapshot", sim.Ticks, state));
     }
 
-    async Task<Commentary> Produce(long id, Cue cue, VehicleState[] visible, RailEvent[] events,
-        Direction? direction, string[] recent, CancellationToken token)
+    void Air(Commentary prepared)
     {
-        try
-        {
-            if (studio.Enabled && !ledger.Read().Reached)
-            {
-                var role = studio.Roles[cue.Speaker];
-                var context = JsonSerializer.Serialize(new
-                {
-                    onScreen = visible.Select(v => new { v.Name, job = v.Duty?.Name, action = v.Duty?.Action,
-                        place = RailwayLanguage.Place(v.Duty?.Target ?? ""), speedMps = Math.Round(v.Speed, 1),
-                        thought = cue.Speaker == "narrator" && !recent.Any(m => m.Contains(v.Name)) ? v.Thought : null }),
-                    events, recentLines = recent, angle = direction?.Angle
-                });
-                var text = direction?.Line ?? await studio.Write(role, context, cue.Words, token);
-                if (text != null && !recent.Any(m => m.EndsWith(": " + text, StringComparison.Ordinal)) && !token.IsCancellationRequested)
-                {
-                    var clip = await studio.Speak(role, text, token);
-                    if (clip != null) return new(id, cue.Speaker, text, $"/api/audio/{clip.Value.Id}.mp3",
-                        clip.Value.Bytes.Length / 16000d, cue.Priority);
-                }
-            }
-        }
-        catch (Exception) { Console.WriteLine("Commentary unavailable; using captions."); }
-        var fallback = Booth.Offline(cue, visible[0]);
-        return new(id, cue.Speaker, fallback, null, Math.Max(3, fallback.Length / 14d), cue.Priority);
+        var line = prepared with { Sequence = ++sequence };
+        if (line.AudioUrl != null) spoken++;
+        holdUntil += line.Duration + line.GapMs / 1000d;
+        var bytes = Protocol.Encode("commentary", sim.Ticks, line);
+        foreach (var box in clients.Values.Where(b => b.Watching)) box.Publish(bytes, false);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

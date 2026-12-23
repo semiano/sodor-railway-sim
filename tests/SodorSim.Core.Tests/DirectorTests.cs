@@ -9,13 +9,15 @@ using SodorSim.Server;
 public sealed class DirectorTests : IDisposable
 {
     static readonly Direction Pick = new("split2", [new("bertie", "Cab-side"), new("thomas", "Overhead")],
-        "Contrast road and rail.", "thin_controller", "Compare the two routes", "Bertie has no rails to follow!");
+        "Contrast road and rail.", "Playful", "Compare the two routes",
+        [new("thin_controller", "Bertie has no rails to follow!", "Lift on rails", 0),
+         new("fat_controller", "No, but he's got a route.", "Smiling, stress route", 210)]);
     readonly Snapshot frame = Snapshot.Capture(new(new Railway()), 1);
     readonly string folder = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString());
     Ledger Ledger => new(folder, TimeProvider.System);
     public void Dispose() { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 
-    sealed class Brain : IDirectorBrain
+    sealed class Brain : INarrator
     {
         public bool Enabled { get; init; } = true;
         public int Calls;
@@ -180,11 +182,14 @@ public sealed class DirectorTests : IDisposable
         {
             Body = await request.Content!.ReadAsStringAsync(token);
             var content = JsonSerializer.Serialize(Pick, Protocol.Json);
-            return new() { Content = JsonContent.Create(new
+            return new()
             {
-                usage = new { prompt_tokens = 300, completion_tokens = 100 },
-                choices = new[] { new { message = new { content } } }
-            }) };
+                Content = JsonContent.Create(new
+                {
+                    usage = new { prompt_tokens = 300, completion_tokens = 100 },
+                    choices = new[] { new { message = new { content } } }
+                })
+            };
         }
     }
 
@@ -197,7 +202,7 @@ public sealed class DirectorTests : IDisposable
         Poll(desk, 0);
         var plan = await Cut(desk, 5);
         Assert.Equal("ai", plan.Source);
-        Assert.Equal(Pick.Line, desk.Cue?.Line);
+        Assert.Equal(Pick.Lines, desk.Cue?.Lines);
         using var request = JsonDocument.Parse(provider.Body!);
         var schema = request.RootElement.GetProperty("response_format").GetProperty("json_schema");
         Assert.True(schema.GetProperty("strict").GetBoolean());
@@ -221,6 +226,84 @@ public sealed class DirectorTests : IDisposable
     }
 
     [Fact]
+    public async Task NarratorReceivesTenExchangesAndOnlyRecentVerifiedStats()
+    {
+        var provider = new Provider();
+        var memory = new BoothMemory();
+        for (int n = 0; n < 11; n++)
+            memory.Remember([new("thin_controller", $"Callback number {n}.", "Quiet", 0)]);
+        memory.Observe(new("race", "Race", 0));
+        memory.Observe(new("race", "Race", 100));
+        memory.Observe(new("scheme", "Scheme", 101));
+        var studio = new Studio(new(provider), Ledger, new(TimeProvider.System), "test-credential", null);
+        await studio.Decide(new("08:01", "single", [], 10, false, null, [], [], [], [],
+            memory.Recent.ToArray(), [], memory.Stats((long)(3600 / Simulation.Dt))), default);
+        using var request = JsonDocument.Parse(provider.Body!);
+        var scene = request.RootElement.GetProperty("messages")[1].GetProperty("content").GetString();
+        Assert.DoesNotContain("Callback number 0.", scene);
+        Assert.Contains("Callback number 1.", scene);
+        Assert.Contains("Callback number 10.", scene);
+        Assert.Contains("Thomas vs Bertie race starts: 1", scene);
+        Assert.Contains("Diesel schemes: 1", scene);
+    }
+
+    [Fact]
+    public async Task InvalidExchangeIsRejectedBeforeSpeech()
+    {
+        foreach (var lines in new Turn[][] {
+                [Pick.Lines[0]], [Pick.Lines[0], Pick.Lines[1] with { GapMs = 401 }],
+                [Pick.Lines[0], Pick.Lines[1] with { Speaker = "guest" }],
+                [Pick.Lines[0], Pick.Lines[1] with { Delivery = "" }] })
+        {
+            var brain = new Brain { Answer = () => Task.FromResult(new BrainResult(Pick with { Lines = lines }, .002m)) };
+            var desk = new BroadcastDesk(brain, Ledger);
+            Poll(desk, 0);
+            Assert.Equal("rules-fallback", (await Cut(desk, 5)).Source);
+            Assert.Null(desk.Cue);
+        }
+        Assert.True(BroadcastDesk.Valid(Pick with { Lines = [] }, frame));
+    }
+
+    [Fact]
+    public async Task RepeatedOpenerMutesScriptButKeepsGuardedPicture()
+    {
+        var desk = new BroadcastDesk(new Brain(), Ledger);
+        var recent = new[] { "fat_controller: BERTIE, has no passengers here." };
+        Poll(desk, 0);
+        desk.Poll(frame, 5, default(CancellationToken), false, 1, recent);
+        for (int i = 0; i < 100 && desk.AwaitingDirection; i++)
+        {
+            await Task.Delay(5);
+            desk.Poll(frame, 5.1, default(CancellationToken), false, 1, recent);
+        }
+        Assert.Equal("ai", desk.Plan?.Source);
+        Assert.Empty(desk.Cue!.Lines);
+        Assert.Equal(1, desk.Rejections);
+        Assert.True(BoothMemory.Repeats(["narrator: Look, he has no rails to follow."], Pick.Lines));
+        Assert.False(BoothMemory.Repeats(["narrator: Bertie takes the road."], Pick.Lines));
+    }
+
+    [Fact]
+    public async Task PreRenderedExchangeCannotOutliveItsStory()
+    {
+        var speech = new Speech();
+        var ledger = Ledger;
+        var studio = new Studio(new(speech), ledger, new(TimeProvider.System), "test-credential", null);
+        var desk = new BroadcastDesk(new Brain(), ledger, studio);
+        var first = Poll(desk, 0);
+        for (int i = 0; i < 100 && desk.Prepared == 0; i++)
+        {
+            Assert.Same(first, desk.Poll(frame, 5, CancellationToken.None, true, 1, [], preRoll: true));
+            await Task.Delay(5);
+        }
+        Assert.Equal(1, desk.Prepared);
+        var plan = await Cut(desk, 7, frame with { SimTime = 22 });
+        Assert.Contains("Stale exchange", plan.Rationale);
+        Assert.Null(desk.Cue);
+        Assert.Equal(0, desk.Hits);
+    }
+
+    [Fact]
     public async Task PausedAudienceDoesNotStartDirectionOrVoiceWork()
     {
         var brain = new Brain();
@@ -232,7 +315,7 @@ public sealed class DirectorTests : IDisposable
             {
                 services.AddSingleton(ledger);
                 services.AddSingleton(studio);
-                services.AddSingleton<IDirectorBrain>(brain);
+                services.AddSingleton<INarrator>(brain);
             }));
         var world = app.Services.GetRequiredService<WorldService>();
         world.Configure(new(null, true));
@@ -260,7 +343,7 @@ public sealed class DirectorTests : IDisposable
             {
                 services.AddSingleton(ledger);
                 services.AddSingleton(studio);
-                services.AddSingleton<IDirectorBrain>(brain);
+                services.AddSingleton<INarrator>(brain);
             }));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         var token = timeout.Token;
@@ -279,11 +362,14 @@ public sealed class DirectorTests : IDisposable
             var packet = JsonSerializer.Deserialize<Envelope<JsonElement>>(buffer.AsSpan(0, n), Protocol.Json)!;
             if (packet.Type != "commentary") continue;
             Assert.Equal("thin_controller", packet.Data.GetProperty("speaker").GetString());
-            Assert.Equal(Pick.Line, packet.Data.GetProperty("text").GetString());
+            Assert.Equal(Pick.Lines[0].Text, packet.Data.GetProperty("text").GetString());
             Assert.NotNull(packet.Data.GetProperty("audioUrl").GetString());
-            using var body = JsonDocument.Parse(Assert.Single(speech.Requests));
-            Assert.Equal(studio.Roles[Pick.Speaker].Voice, body.RootElement.GetProperty("voice").GetString());
-            Assert.Equal(Pick.Line, body.RootElement.GetProperty("input").GetString());
+            Assert.Equal(Pick.Lines.Length, speech.Requests.Count);
+            using var body = JsonDocument.Parse(speech.Requests.First());
+            Assert.Equal(studio.Roles[Pick.Lines[0].Speaker].Voice, body.RootElement.GetProperty("voice").GetString());
+            Assert.Equal(Pick.Lines[0].Text, body.RootElement.GetProperty("input").GetString());
+            Assert.Contains(Pick.Tone, body.RootElement.GetProperty("instructions").GetString());
+            Assert.Contains(Pick.Lines[0].Delivery, body.RootElement.GetProperty("instructions").GetString());
             Assert.Equal(1, brain.Calls);
             Assert.Equal(0, ledger.Read().Commentary);
             Assert.True(ledger.Read().Tts > 0);

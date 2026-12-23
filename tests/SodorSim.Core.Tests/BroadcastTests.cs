@@ -35,7 +35,8 @@ public class BroadcastTests
         var role = studio.Roles["narrator"];
         try
         {
-            Assert.Null(await studio.Write(role, "station", 10, default));
+            var result = await studio.Decide(new("08:00", "single", [], 0, false, null, [], [], [], [], [], [], []), default);
+            Assert.Null(result.Choice);
             Assert.DoesNotContain("secret-test-token", File.ReadAllText(Path.Combine(folder, "spend.json")));
             var charged = ledger.Read().Spent;
             decimal remaining = Ledger.Limit - charged;

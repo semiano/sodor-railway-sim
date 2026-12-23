@@ -4,7 +4,7 @@ using SodorSim.Core;
 namespace SodorSim.Server;
 
 // Owned by the world writer. Workers see a frozen report, never the simulation or booth.
-public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
+public sealed class BroadcastDesk(INarrator brain, Ledger ledger, Studio? studio = null)
 {
     readonly Director director = new();
     readonly Dictionary<string, double> off = [], on = [];
@@ -15,13 +15,24 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
     bool active, highlight, urgent, opening;
     double lastSample = -1, lastLayout = -100, lastRequest = -100, requested, requestSim;
     string leader = "";
+    Subject[] castAtRequest = [];
     Task<(BrainResult Answer, int Ms)>? pending;
+    Task<Commentary[]>? audio;
+    (BrainResult Answer, int Ms) ready;
+    public Commentary[] Clips { get; private set; } = [];
+    public BoothMemory History { get; } = new();
+    public int Rejections { get; private set; }
+    public int Prepared { get; private set; }
+    public int Hits { get; private set; }
+    public bool Offline { get; private set; }
     public Direction? Cue { get; private set; }
-    public bool AwaitingDirection => pending != null || opening;
+    public bool AwaitingDirection => pending != null || audio != null || opening;
     public Broadcast? Plan => director.Plan;
     public void Suspend()
     {
         pending = null;
+        audio = null;
+        Clips = [];
         Cue = null;
     }
 
@@ -64,6 +75,7 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
             v.Duty?.Target, v.Edge, (int)v.Position.X, Math.Round(v.Direction * v.Speed, 1),
             airtime.Count(s => s.Ids.Contains(v.Id)), (int)(now - off.GetValueOrDefault(v.Id, now)),
             (int)(now - on.GetValueOrDefault(v.Id, now)))).ToArray();
+        castAtRequest = cast;
         return new(TimeSpan.FromSeconds(28800 + frame.SimTime).ToString(@"hh\:mm\:ss"), Layout(Plan!.Layout),
             Plan.Slots.Select(s => new Pane(s.Target, s.Shot)).ToArray(), (int)director.Age(now),
             now - lastLayout < 9, Overdue(now, 70), cast,
@@ -71,14 +83,14 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
             frame.Events.Where(e => Director.Heat(e.Kind) > 0 && frame.SimTime - e.Tick * Simulation.Dt < 20)
                 .TakeLast(6).Select(e => e.Text).ToArray(),
             frame.Crossings.Where(c => c.Owner != null).Select(c => $"{c.Id}: {c.Owner}").ToArray(),
-            memory.TakeLast(3).ToArray(), layouts.ToArray());
+            memory.TakeLast(10).ToArray(), layouts.ToArray(), History.Stats((long)(frame.SimTime / Simulation.Dt)));
     }
 
-    static async Task<(BrainResult, int)> Request(IDirectorBrain brain, Situation report, CancellationToken session)
+    static async Task<(BrainResult, int)> Request(INarrator brain, Situation report, CancellationToken session)
     {
         var timer = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session);
-        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
         BrainResult result;
         try { result = await brain.Decide(report, timeout.Token); }
         catch (Exception) { result = new(null, 0, "Provider error"); }
@@ -86,17 +98,37 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
         return (result, (int)timer.ElapsedMilliseconds);
     }
 
-    static bool Valid(Direction d, Snapshot frame)
+    static bool Clean(string? text, int limit) => !string.IsNullOrWhiteSpace(text) &&
+        text.Length <= limit && !text.Any(char.IsControl);
+
+    public static bool Valid(Direction d, Snapshot frame)
     {
         int count = d.Layout switch { "single" => 1, "pip" or "split2" => 2, "quad" => 4, _ => -1 };
         return d.Panes?.Length == count && d.Panes.All(p => p != null && Director.Shots.Contains(p.Shot)
             && frame.Vehicles.Any(v => Visible(v) && v.Id == p.Target))
             && d.Panes.DistinctBy(p => p.Target).Count() == count
-            && d.Rationale is { Length: > 0 and <= 200 } && !string.IsNullOrWhiteSpace(d.Rationale)
-            && d.Angle is { Length: <= 160 } && d.Line is { Length: <= 155 }
-            && d.Speaker is "fat_controller" or "thin_controller" or "narrator" or "silence"
-            && (d.Speaker == "silence" || d.Line.Length > 4)
-            && !(d.Rationale + d.Angle + d.Line).Any(char.IsControl);
+            && Clean(d.Rationale, 200) && Clean(d.Angle, 160) && Clean(d.Tone, 70)
+            && d.Lines is { Length: 0 or >= 2 and <= 6 }
+            && d.Lines.Select((l,i) => l != null && Clean(l.Text, 155) && Clean(l.Delivery, 110)
+                && l.Speaker is "fat_controller" or "thin_controller" or "narrator"
+                && (i == 0 ? l.GapMs == 0 : l.GapMs is >= 40 and <= 100 or >= 150 and <= 400
+                    && l.Speaker != d.Lines[i-1].Speaker)
+                && (l.Speaker != "narrator" || i == 0 || i == d.Lines.Length-1)).All(ok => ok)
+            && (d.Lines.Length == 0 || d.Lines.Any(l => l.Speaker == "fat_controller")
+                && d.Lines.Any(l => l.Speaker == "thin_controller"));
+    }
+
+    async Task<Commentary[]> Prepare(Direction d, CancellationToken session)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        return await Task.WhenAll(d.Lines.Select(async line =>
+        {
+            var clip = await studio!.Speak(studio.Roles[line.Speaker], line.Text, timeout.Token,
+                tone: d.Tone, delivery: line.Delivery);
+            return new Commentary(0, line.Speaker, line.Text, clip == null ? null : $"/api/audio/{clip.Value.Id}.mp3",
+                clip?.Bytes.Length / 16000d ?? Math.Max(2, line.Text.Length / 14d), 1, line.GapMs);
+        }));
     }
 
     Broadcast Apply(Snapshot frame, double now, BrainResult result, int ms)
@@ -104,6 +136,7 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
         var current = Plan!;
         bool locked = now - lastLayout < 9;
         Cue = null;
+        Offline = result.Choice == null && result.Failure is not ("Stale exchange" or "Stale direction");
         if (result.Choice is not Direction d || !Valid(d, frame))
             return director.Direct(frame, now, result.Failure ?? "Invalid AI direction", true, ms, result.CostUsd,
                 locked ? current.Layout : null);
@@ -123,21 +156,22 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
         }
         if (repair == null) Cue = d;
         return director.Take(now, layout, slots, repair == null ? "ai" : "rules-repair",
-            repair == null ? d.Rationale : $"{repair}. {d.Rationale}", ms, result.CostUsd, leader);
+            repair == null ? d.Rationale : $"{repair}. {d.Rationale}", ms, result.CostUsd, leader,
+            repair == null ? d.Tone : "Natural sound");
     }
 
     public Direction? ConsumeCue()
     {
         var cue = Cue;
-        if (cue?.Speaker != "silence") Cue = null;
+        Cue = null;
         return cue;
     }
 
     public Broadcast Poll(Snapshot frame, double now, CancellationToken? session, bool speaking,
-        double energy, IEnumerable<string> memory)
+        double energy, IEnumerable<string> memory, bool preRoll = false)
     {
         var before = Plan;
-        var after = Update(frame, now, session, speaking, energy, memory);
+        var after = Update(frame, now, session, speaking, energy, memory, preRoll);
         if (before?.Layout != after.Layout && before != null) lastLayout = now;
         if (active && before != after)
         {
@@ -148,14 +182,13 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
     }
 
     Broadcast Update(Snapshot frame, double now, CancellationToken? session, bool speaking,
-        double energy, IEnumerable<string> memory)
+        double energy, IEnumerable<string> memory, bool preRoll)
     {
         if (session == null || session.Value.IsCancellationRequested)
         {
             if (active)
             {
-                pending = null;
-                Cue = null;
+                Suspend();
                 off.Clear(); on.Clear(); airtime.Clear(); gates.Clear(); layouts.Clear();
                 active = opening = highlight = urgent = false;
             }
@@ -164,37 +197,73 @@ public sealed class BroadcastDesk(IDirectorBrain brain, Ledger ledger)
         if (Plan == null) director.Direct(frame, now, "Opening shot");
         if (!active) { active = opening = true; lastRequest = -100; }
         Observe(frame, now);
-        if (speaking) return Plan!;
+        bool stale = now - requested > 12 || frame.SimTime - requestSim > 12 || urgent;
+        if (audio != null)
+        {
+            if (speaking || !audio.IsCompleted && !stale) return Plan!;
+            Clips = audio.IsCompletedSuccessfully ? audio.Result : [];
+            audio = null;
+            var focus = ready.Answer.Choice!.Panes[0].Target;
+            var before = castAtRequest.First(s => s.Id == focus);
+            var duty = frame.Vehicles.FirstOrDefault(v => v.Id == focus)?.Duty;
+            stale |= before.Job != duty?.Name || before.Destination != duty?.Target;
+            var result = Apply(frame, now, stale || Clips.Length == 0 ?
+                new(null, ready.Answer.CostUsd, "Stale exchange") : ready.Answer, ready.Ms);
+            if (Cue != null && Clips.All(c => c.AudioUrl != null)) Hits++;
+            return result;
+        }
         if (pending != null)
         {
-            if (!pending.IsCompleted && now - requested < 4.25) return Plan!;
+            double deadline = studio == null ? 4.25 : 8.25;
+            if (!pending.IsCompleted && now - requested < deadline) return Plan!;
             var (answer, ms) = pending.IsCompletedSuccessfully ? pending.Result :
                 (new BrainResult(null, 0, "Timeout"), (int)((now - requested) * 1000));
-            pending = null;
-            if (answer.Choice != null && (now - requested > 4.25 || frame.SimTime - requestSim > 12 || urgent))
+            if (answer.Choice != null && (now - requested > deadline || stale))
                 answer = new(null, answer.CostUsd, "Stale direction");
+            if (answer.Choice is { Lines.Length: > 0 } d && Valid(d, frame))
+            {
+                if (BoothMemory.Repeats(memory, d.Lines))
+                {
+                    if (speaking) return Plan!;
+                    Rejections++;
+                    answer = answer with { Choice = d with { Lines = [] } };
+                }
+                else if (studio != null)
+                {
+                    pending = null;
+                    Prepared++;
+                    ready = (answer, ms);
+                    audio = Task.Run(() => Prepare(d, session.Value), session.Value);
+                    return Plan!;
+                }
+            }
+            if (speaking) return Plan!;
+            pending = null;
             return Apply(frame, now, answer, ms);
         }
+        if (speaking && !preRoll) return Plan!;
         double age = director.Age(now);
         if (!brain.Enabled)
         {
+            Offline = true;
             opening = false;
-            return director.Direct(frame, now, "No key");
+            return speaking ? Plan! : director.Direct(frame, now, "No key");
         }
         if (!opening && age < (urgent ? 2.5 : 5)) return Plan!;
         var budget = ledger.Read();
         if (budget.Reached || budget.Spent >= Ledger.Limit - Ledger.VoiceReserve)
         {
+            Offline = true;
             opening = false;
             Cue = null;
-            return director.Direct(frame, now, budget.Reached ? "Budget reached" : "Voice reserve");
+            return speaking ? Plan! : director.Direct(frame, now, budget.Reached ? "Budget reached" : "Voice reserve");
         }
         if (age < (urgent ? 2.5 : 5)) return Plan!;
         if (!opening && !highlight && age < (energy > .08 ? 22 : 28) && Overdue(now, 85) == null) return Plan!;
         double interval = budget.Spent switch { >= 2.4m => 45, >= 1.5m => 20, _ => 8 };
         if (now - lastRequest < (urgent ? Math.Min(4, interval) : interval))
         {
-            if (age < 28 && Overdue(now, 85) == null) return Plan!;
+            if (speaking || age < 28 && Overdue(now, 85) == null) return Plan!;
             Cue = null;
             return director.Direct(frame, now, "Budget pacing", true);
         }

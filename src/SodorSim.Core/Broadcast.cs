@@ -3,9 +3,10 @@ namespace SodorSim.Core;
 public record Slot(string Target, string Shot, string Reason);
 public record Broadcast(long Sequence, string Layout, Slot[] Slots, string Transition,
     string Source = "rules-fallback", string Rationale = "", int LatencyMs = 0, decimal CostUsd = 0,
-    string? RuleLeader = null);
+    string? RuleLeader = null, string Tone = "Natural sound");
 public record Candidate(string Id, double Score, double Rank, string Reason, double Wait);
-public record Commentary(long Sequence, string Speaker, string Text, string? AudioUrl, double Duration, int Priority);
+public record Commentary(long Sequence, string Speaker, string Text, string? AudioUrl, double Duration, int Priority,
+    int GapMs = 0, long Exchange = 0);
 public record Cue(string Speaker, int Words, int Priority);
 
 public static class RailwayLanguage
@@ -69,11 +70,11 @@ public sealed class Director
     }
 
     public Broadcast Take(double now, string layout, Slot[] slots, string source, string rationale,
-        int latencyMs, decimal costUsd, string ruleLeader)
+        int latencyMs, decimal costUsd, string ruleLeader, string tone = "Natural sound")
     {
         lastLead[slots[0].Target] = cut = now;
         return Plan = new(++sequence, layout, slots, Plan?.Layout == layout ? "cut" : "dissolve",
-            source, rationale, latencyMs, costUsd, ruleLeader);
+            source, rationale, latencyMs, costUsd, ruleLeader, tone);
     }
 
     public Broadcast Direct(Snapshot frame, double now, string reason = "Standalone",
@@ -101,11 +102,11 @@ public sealed class Booth
     double updated, end, next, quiet, urgentUntil = -1;
     bool active;
     public double Energy { get; private set; }
-    public Cue? Poll(double now, bool watching, IEnumerable<RailEvent> events)
+    public void Observe(double now, bool watching, IEnumerable<RailEvent> events)
     {
         Energy = Math.Max(0, Energy - (now - updated) / 30);
         updated = now;
-        if (!watching) { active = false; Energy = 0; return null; }
+        if (!watching) { active = false; Energy = 0; return; }
         if (!active) { active = true; Energy = .75; next = now; }
         int heat = 0;
         long latest = lastTick;
@@ -117,6 +118,11 @@ public sealed class Booth
         lastTick = latest;
         if (heat >= 10) urgentUntil = now + 12;
         if (now >= quiet || heat >= 10) Energy = Math.Min(1, Energy + heat / 12d);
+    }
+    public Cue? Poll(double now, bool watching, IEnumerable<RailEvent> events)
+    {
+        Observe(now, watching, events);
+        if (!watching) return null;
         bool urgent = now <= urgentUntil;
         if (now < end || !urgent && (now < next || Energy < .08)) return null;
         urgentUntil = -1;
