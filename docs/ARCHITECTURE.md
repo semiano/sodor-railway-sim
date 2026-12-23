@@ -86,3 +86,13 @@ one attachment per frame. Tile-local floats are translated relative to the
 origin. Unloading never changes simulation state. `RollingView` consumes
 poses, travelled distance and exhaust. The desktop project reads sibling
 folders directly; an exported installer must stage those separately.
+
+`ModelLens` owns the desktop environment, lighting, optical focus, film pass
+and local look preference. The post canvas is layer 1; instruments on layer
+2 stay sharp. `Main` directs shots and samples only presentation motion for
+the optional film cadence. F3 swaps environment and stock finishes and
+reattaches the visible tiles from retained CPU data. Tile workers never
+touch GPU resources or mutable look state. `Plume` stores exhaust in absolute
+coordinates across origin changes. `FrameMeter` is opt-in. See
+[visual style](VISUAL_STYLE.md) for the reduced Compatibility path and
+tuning. No change to core time, geometry authority or the wire protocol.

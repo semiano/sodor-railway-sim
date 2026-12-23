@@ -89,16 +89,24 @@ For a desktop capture on frame 150, run
 | WASD, Q/E, hold RMB | Move, descend/ascend, look around |
 | Shift / Ctrl, wheel | Fast / slow, adjust base speed |
 | F2 | Automatic cinematic shots |
+| F3 | Switch Classic / Plain (saved locally; Classic on first launch) |
 | Tab / Shift+Tab | Pin next / previous engine or bus |
 | J | Cycle assigned jobs, including previews of upcoming locations |
 | + / − | Standalone only: double / halve time, 0.25× through 64× |
-| H / F11 | Toggle instruments / fullscreen |
+| H / F11 | Toggle instruments and floating names / fullscreen |
 
 The in-app screensaver activates after `pilot/idle_seconds` (default 60,
 zero disables). Input restores the prior camera. No `.scr` is installed.
 The director favours recent departures, coupling, friendly races and crossing
 activity. Add `--site Harbour` or `--site Quarry` after `--` for a fixed view.
 Try 16× for the journey and 1× for coupling.
+
+Desktop defaults to Forward+ for a [filmed miniature look](docs/VISUAL_STYLE.md).
+Add `--look classic` or `--look plain` after `--` to set the preference.
+Optional `--safe-frame` and `--cadence` enable a 4:3 matte and 25 Hz
+automatic motion sampling in Classic. For older GPUs use
+`& $editor --path godot --rendering-method gl_compatibility --rendering-driver opengl3`.
+Headless and reduced-renderer runs do not require Forward+ effects.
 
 See [architecture and optional chat](docs/ARCHITECTURE.md),
 [authorized local art](docs/DATA_PACKS.md) and [roadmap](docs/ROADMAP.md).
