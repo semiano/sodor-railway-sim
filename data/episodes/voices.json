@@ -1,0 +1,13 @@
+{
+  "narrator": {"voice":"marin","instructions":"Warm British alto storyteller, intimate and gently amused, clear consonants and measured flowing phrases. Let the pictures breathe."},
+  "percy": {"voice":"coral","instructions":"Bright, youthful British voice, higher register, earnest, a little breathless, with a soft West Country lilt."},
+  "toby": {"voice":"cedar","instructions":"Older, soft-spoken Yorkshire gentleman. Grainy bass, patient, dry humour, unhurried."},
+  "edward": {"voice":"ballad","instructions":"Gentle mature Welsh tenor, calm, kindly, musical cadences."},
+  "thomas": {"voice":"ash","instructions":"Young British light tenor, cheeky London inflection, eager and precise."},
+  "diesel": {"voice":"onyx","instructions":"Low, oily Midlands baritone, clipped, with amused self-importance."},
+  "annie": {"voice":"sage","instructions":"Gentle Bristol contralto with a motherly warmth."},
+  "clarabel": {"voice":"shimmer","instructions":"Crisp, lilting, prim English soprano, brisk and practical."},
+  "bertie": {"voice":"verse","instructions":"Sunny and chatty Liverpudlian, quick with a joke."},
+  "troublesome_trucks": {"voice":"echo","instructions":"Raspy, conspiratorial cockney mischief. Keep the words clear."},
+  "sir_topham_hatt": {"voice":"fable","instructions":"Rounded upper-class English vowels, formal, firm but fair, measured authority."}
+}

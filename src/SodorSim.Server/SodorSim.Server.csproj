@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SodorSim.Core\SodorSim.Core.csproj" />
+    <ProjectReference Include="..\SodorSim.Episodes\SodorSim.Episodes.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

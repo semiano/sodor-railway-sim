@@ -9,6 +9,8 @@ obj/
 .env
 .env.*
 *.env
+*.mp4
+/episodes/
 data_packs/*
 !data_packs/README.md
 !data_packs/manifest.schema.json

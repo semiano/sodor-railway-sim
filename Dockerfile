@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0.428 AS build
 WORKDIR /source
 COPY src/SodorSim.Core/*.csproj src/SodorSim.Core/
+COPY src/SodorSim.Episodes/*.csproj src/SodorSim.Episodes/
 COPY src/SodorSim.Server/*.csproj src/SodorSim.Server/
 RUN dotnet restore src/SodorSim.Server
 COPY src/ src/

@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+using SodorSim.Episodes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -119,19 +119,10 @@ public sealed partial class Studio(HttpClient http, Ledger ledger, Clips clips, 
         {
             var uri = new Uri((url ?? "https://api.openai.com/v1").TrimEnd('/') + "/" + endpoint);
             if (!Enabled || !(uri.Scheme == "https" || uri.IsLoopback)) return null;
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(body) };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             token.ThrowIfCancellationRequested();
             if (ledger.Reserve(cost, category, token) is not DateOnly day) return null;
             receipt?.Invoke(cost);
-            using var response = await http.SendAsync(request, token);
-            if (!response.IsSuccessStatusCode)
-            {
-                Console.WriteLine($"Studio {endpoint} unavailable ({(int)response.StatusCode})");
-                return null;
-            }
-            var bytes = await response.Content.ReadAsByteArrayAsync(token);
-            if (bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(key!)) >= 0) return null;
+            var bytes = await Media.Post(http, uri, key!, body, token);
             var actual = charge(bytes);
             ledger.Settle(day, cost, actual, category, token);
             receipt?.Invoke(actual);
@@ -143,26 +134,14 @@ public sealed partial class Studio(HttpClient http, Ledger ledger, Clips clips, 
     async Task<string?> Complete(string prompt, string scene, int max, CancellationToken token,
         object format, Action<decimal> receipt)
     {
-        var (read, write) = textModel switch
-        {
-            "gpt-6-sol" or "gpt-6.2-sol" => (2m, 10m),
-            "gpt-6-luna" => (.1m, .5m),
-            "gpt-5.4-mini" => (.75m, 4.5m),
-            _ => throw new InvalidOperationException("Unpriced narrator model")
-        };
-        decimal Cost(int input, int output) => (read * input + write * output) / 1_000_000;
+        decimal Cost(int input, int output) => Media.TextCost(textModel, input, output);
         decimal Charge(byte[] bytes)
         {
             using var doc = JsonDocument.Parse(bytes);
             var usage = doc.RootElement.GetProperty("usage");
             return Cost(usage.GetProperty("prompt_tokens").GetInt32(), usage.GetProperty("completion_tokens").GetInt32());
         }
-        var body = new
-        {
-            model = textModel, reasoning_effort = textModel == "gpt-6.2-sol" ? "low" : "none", max_completion_tokens = max,
-            response_format = format,
-            messages = new[] { new { role = "system", content = prompt }, new { role = "user", content = scene } }
-        };
+        var body = Media.Completion(textModel, prompt, scene, max, format);
         var bytes = await Call("chat/completions", body, Cost(JsonSerializer.SerializeToUtf8Bytes(body).Length + 64, max),
             Charge, token, Spend.Director, receipt);
         if (bytes == null) return null;
@@ -176,7 +155,7 @@ public sealed partial class Studio(HttpClient http, Ledger ledger, Clips clips, 
     {
         var instructions = tone == null ? role.Instructions :
             $"{role.Instructions} Live booth, {tone}. {delivery}. Pick up immediately, no opening or closing silence. Speak only the input.";
-        var body = new { model = "gpt-4o-mini-tts", voice = role.Voice, input = text, instructions, response_format = "mp3" };
+        var body = Media.Speech(role.Voice, text, instructions, "mp3");
         string id = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(body)));
         var path = folder == null ? null : Path.Combine(folder, id + ".mp3");
         if (path != null && File.Exists(path)) return (id, File.ReadAllBytes(path));
