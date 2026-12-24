@@ -47,7 +47,7 @@ public partial class EpisodeStudio
         Panel(532,313,536,3,Gold,credits);
         Text("Written by the Sodor Episode Studio",95,357,1410,72,38,true,true,Cream,credits);
         Text("VOICES     /     "+string.Join("   ·   ",film.Script.Cast.Select(NameOf)),110,466,1380,125,27,false,true,Gold,credits);
-        Text("Generated with AI   ·   Original synthetic voices",100,650,1400,74,24,false,true,Cream,credits);
+        Text(film.Model=="offline"?"Offline demo   ·   Silent captions":"Generated with AI   ·   Original synthetic voices",100,650,1400,74,24,false,true,Cream,credits);
         subtitle=Place(new Control(),0,0,1600,900);
         Panel(168,662,1264,109,"0d2225e5",subtitle);
         caption=Text("",189,666,1223,98,27,false,true,Cream,subtitle);
@@ -62,7 +62,7 @@ public partial class EpisodeStudio
         Button("‹   Library",36,831,165,StopFilm,Green,controls);
         toggle=Button("Pause",215,831,145,Pause,Red,controls);
         clock=Text("",383,829,240,57,22,false,false,Cream,controls);
-        Button("Captions   C",850,831,179,()=>captions=!captions,Green,controls);
+        Button("Captions   C",850,831,179,()=>{captions=!captions;DrawFilm();},Green,controls);
         Text("Volume",1051,831,102,53,21,false,false,Gold,controls);
         var slider=Place(new HSlider { MaxValue=1,Step=.01,Value=volume },1149,839,179,39,controls);
         slider.ValueChanged+=v=>{ volume=(float)v; playback.VolumeDb=Mathf.LinearToDb(volume); };

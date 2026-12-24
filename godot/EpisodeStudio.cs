@@ -36,7 +36,7 @@ public partial class EpisodeStudio : Node
         cli=args.Contains("--generate-episode") || args.Contains("--export-episode") || args.Contains("--capture-ui");
         if(args.Contains("--generate-episode")) Generate(Option("--generate-episode")??"","",args.Contains("--demo"));
         else if(Option("--export-episode") is string id) Play(Library.Load(library,id),true);
-        else if(args.Contains("--live") || args.Contains("--server")) Live(Option("--server"));
+        else if(args.Any(a=>a is "--live" or "--server" or "--test-pause" or "--benchmark" or "--site" or "--screenshot" or "--record")) Live(Option("--server"));
         else if(args.Contains("--library") || args.Contains("--capture-ui")) Browse();
         else Home();
     }
@@ -183,7 +183,7 @@ public partial class EpisodeStudio : Node
                 confirm.PopupCentered();
             });
         }
-        status.Text=$"{episodes.Length} local episode{(episodes.Length==1?"":"s")}    ·    {library}";
+        status.Text=$"{episodes.Length} local episode{(episodes.Length==1?"":"s")}    ·    Open Details for the package folder";
         if(offset>0) Button("Previous",1180,822,160,()=>{offset-=2;Browse();});
         if(offset+2<episodes.Length) Button("Next",1357,822,170,()=>{offset+=2;Browse();});
     }
@@ -193,7 +193,8 @@ public partial class EpisodeStudio : Node
         Text(episode.Script.Title,80,213,1420,87,43,true);
         Text(episode.Script.Synopsis,80,310,1360,108,28);
         Text(episode.Script.Moral,80,430,1380,94,28,true,false,Gold);
-        Text($"{string.Join(" · ",episode.Script.Cast.Select(NameOf))}\n{episode.Script.Scenes.Length} scenes     /     {Clock(episode.Duration)}     /     ${episode.CostUsd:F6}     /     {episode.Model}\nGenerated with AI · Original synthetic voices     /     Package v{episode.Version}",80,544,1390,141,23);
+        string origin=episode.Model=="offline"?"Offline demo · Silent captions":"Generated with AI · Original synthetic voices";
+        Text($"{string.Join(" · ",episode.Script.Cast.Select(NameOf))}\n{episode.Script.Scenes.Length} scenes     /     {Clock(episode.Duration)}     /     ${episode.CostUsd:F6}     /     {episode.Model}\n{origin}     /     Package v{episode.Version}",80,544,1390,141,23);
         Button("Watch",80,725,210,()=>Play(episode),Red);
         Button("Open folder",310,725,225,()=>OS.ShellOpen(Folder(episode)));
     }

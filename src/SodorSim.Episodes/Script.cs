@@ -72,6 +72,12 @@ public static class Stories
                     dialogue ? "face" : Pick(b.Shot,Shots,"low"), Pick(b.Music,Music,"quiet"), Pick(b.Sfx,Effects,"none"),
                     Math.Clamp(Math.Max(Speech(text)+.55, b.Seconds),3,20));
             }).ToArray())).ToArray();
+        for(int i=0;i<scenes.Length;i++)
+        {
+            var scene=scenes[i];
+            if(scene.Beats.Any(b=>b.Subject=="bertie") && scene.Location is not ("Knapford" or "Dryaw" or "Toryreck" or "MillGate"))
+                scenes[i]=scene with { Location="Knapford" };
+        }
         var cast = scenes.SelectMany(s=>s.Beats).SelectMany(b=>new[]{b.Speaker,b.Subject}).Distinct().ToArray();
         return new(Clean(script.Title,80),Clean(script.Synopsis,400),Clean(script.Moral,220),cast,scenes);
     }

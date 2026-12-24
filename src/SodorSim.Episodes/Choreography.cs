@@ -63,9 +63,10 @@ public static class Choreography
         {
             var s=script.Scenes[scene];
             string location=s.Location=="MillGate"?"Knapford":s.Location;
-            string track=rail.Paths.First(p=>p.Value.At.ContainsKey(location)).Key;
+            bool loop=s.Location=="Ffarquhar" && s.Beats.Any(b=>b.Action=="run_round") && s.Beats.Select(b=>b.Subject).Distinct().Count()==1;
+            string track=loop?"loop":rail.Paths.First(p=>p.Value.At.ContainsKey(location)).Key;
             var path=rail.Paths[track];
-            double end=path.At.Values.Max(), anchor=s.Location=="MillGate"?path.At["Knapford"]+300:path.At[location];
+            double end=path.At.Values.Max(), anchor=loop?path.At["loopEast"]-12:s.Location=="MillGate"?path.At["Knapford"]+300:path.At[location];
             var ids=s.Beats.Select(b=>b.Subject).Distinct().Where(x=>x!="bertie").ToArray();
             var pos=new Dictionary<string,double>();
             var facing=new Dictionary<string,int>();
@@ -101,7 +102,7 @@ public static class Choreography
             {
                 double duration=times[index]+slack*b.Seconds/total;
                 string subject=b.Subject;
-                double distance=Math.Min(28,.135*duration*duration);
+                double distance=Math.Min(Math.Min(28,.135*duration*duration),duration*(loop?2:3.9));
                 double delta=facing[subject]*(b.Action switch
                 {
                     "arrive"=>Math.Min(distance,11), "depart"=>distance,

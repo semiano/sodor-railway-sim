@@ -34,6 +34,28 @@ public class EpisodeTests
         Assert.Equal(15,results.Count(t=>t==null));
     }
     [Fact]
+    public void RunRoundUsesThePassingLoopAndCouplingMovesTheWagon()
+    {
+        var rail=new Railway();
+        var story=Stories.Demo();
+        var first=story.Scenes[0];
+        first.Beats[0]=first.Beats[0] with {Action="run_round"};
+        story.Scenes[0]=first with {Location="Ffarquhar"};
+        var next=story.Scenes[1].Beats;
+        next[0]=next[0] with {Action="couple"};
+        next[1]=next[1] with {Action="depart"};
+        var e=Choreography.Plan(Guid.NewGuid().ToString("N"),story,rail,new short[]?[story.Lines().Count()],0,"fake");
+        var cue=e.Timeline[0];
+        var engine=Assert.Single(cue.Moves);
+        Assert.Equal("loopWest:loopEast",Choreography.Sample(rail,cue,engine,cue.Start+1).Edge);
+        var travelling=e.Timeline.First(c=>c.Scene==1 && c.Line==first.Beats.Length+1);
+        var driver=travelling.Moves[0];
+        var wagon=travelling.Moves[1];
+        Assert.True(wagon.To>wagon.From);
+        Assert.Equal(driver.To-driver.From,wagon.To-wagon.From,6);
+        Assert.Equal((rail.Roster[driver.Id].Length+rail.Roster[wagon.Id].Length)/2,driver.To-wagon.To,6);
+    }
+    [Fact]
     public void EnvelopeOpensAndClosesSmoothly()
     {
         short[] samples=Enumerable.Range(0,Score.Hz).Select(i=>i<4800 || i>=18000?(short)0:(short)(8000*Math.Sin(i*.12))).ToArray();
