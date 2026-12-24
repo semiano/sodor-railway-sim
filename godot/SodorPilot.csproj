@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\SodorSim.Core\SodorSim.Core.csproj" />
+    <ProjectReference Include="..\src\SodorSim.Episodes\SodorSim.Episodes.csproj" />
   </ItemGroup>
 </Project>

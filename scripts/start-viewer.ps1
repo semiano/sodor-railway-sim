@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Starts the Sodor 3D viewer, by default connected to the local Docker simulation server.
+  Starts the Episode Studio without Docker.
 
 .DESCRIPTION
-  Remote mode (default):
+  Remote mode (opt-in):
     1. docker compose up -d for the sodor-sim server (builds the image if missing or with -Rebuild)
     2. waits for http://localhost:8080/healthz
     3. builds the Godot C# viewer
@@ -16,12 +16,12 @@
 .EXAMPLE
   .\scripts\start-viewer.ps1 -Mode Standalone
 .EXAMPLE
-  .\scripts\start-viewer.ps1 -Rebuild -Fullscreen
+  .\scripts\start-viewer.ps1 -Mode Remote -Rebuild -Fullscreen
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Remote', 'Standalone')]
-    [string]$Mode = 'Remote',
+    [ValidateSet('Episodes', 'Remote', 'Standalone')]
+    [string]$Mode = 'Episodes',
     [int]$Port = 8080,
     [string]$Server,
     [string]$HealthUrl,
@@ -130,7 +130,8 @@ if ($Mode -eq 'Remote') {
 else {
     Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
 }
-if ($Mode -eq 'Standalone' -and ($TestPauseCapture -or $Look -or $Record)) { $godotArgs += '--' }
+if ($Mode -eq 'Standalone') { $godotArgs += @('--','--live') }
+if ($Mode -eq 'Episodes' -and $Look) { $godotArgs += '--' }
 if ($Look) { $godotArgs += @('--look', $Look) }
 if ($Record) {
     $godotArgs += @('--record', "`"$Record`"", '--record-seconds', "$RecordSeconds", '--keep-viewing')
@@ -141,5 +142,5 @@ if ($TestPauseCapture) {
 
 Step "Launching the 3D viewer ($Mode)"
 $process = Start-Process -FilePath $GodotPath -ArgumentList $godotArgs -WorkingDirectory $repo -PassThru
-Write-Host "    Viewer PID $($process.Id). Keys: P pause/resume, F1 free/help, F2 broadcast, F3 look, Tab vehicle, J duty, H details, Esc settings, F11 fullscreen."
-if ($Mode -eq 'Remote') { Write-Host '    Stop the server later with: docker compose down' }
+Write-Host "    Viewer PID $($process.Id). F1 help, F3 picture during playback, F11 fullscreen."
+if ($Mode -eq 'Remote') { Write-Host '    Stop the server later with: docker compose stop' }

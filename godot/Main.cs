@@ -6,6 +6,8 @@ namespace Branchworks;
 
 public partial class Main : Node3D
 {
+	public string? LiveServer { get; set; }
+	public Action? Leave { get; set; }
 	readonly Camera3D camera = new() { Near = .09f, Far = 1650, Fov = 55 };
 	readonly Dictionary<string, RollingView> fleet = [];
 	readonly CanvasLayer hud = new() { Layer = 2 };
@@ -66,6 +68,7 @@ public partial class Main : Node3D
 		int serverIndex = Array.IndexOf(args, "--server");
 		string? server = serverIndex >= 0 && serverIndex + 1 < args.Length ? args[serverIndex + 1] :
 			System.Environment.GetEnvironmentVariable("SODOR_SERVER");
+		server = LiveServer ?? server;
 		source = string.IsNullOrWhiteSpace(server) ? new EmbeddedWorldSource(new Railway(root)) : new RemoteWorldSource(root, server);
 		timeout = ProjectSettings.GetSetting("pilot/idle_seconds", 60.0).AsDouble();
 		var sky = new ProceduralSkyMaterial
@@ -203,7 +206,9 @@ public partial class Main : Node3D
 		Toggle("Captions",()=>captions?"On":"Off",()=>captions=!captions);
 		Toggle("Camera",()=>OnAir?"Broadcast":"Free",()=>{if(OnAir) Fly();else Rejoin();});
 		Toggle("Layout",()=>layoutLock??"Director",()=>layoutLock=layoutLock switch {null=>"single","single"=>"pip","pip"=>"split","split"=>"quad",_=>null});
-		box.AddChild(Label("Esc   /   Back to the railway",17));
+		var leave = new Button { Text="Return to Episode Studio" };
+		leave.Pressed += () => Leave?.Invoke();
+		box.AddChild(leave);
 	}
 	void TogglePause()
 	{

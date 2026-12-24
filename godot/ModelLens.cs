@@ -13,6 +13,8 @@ sealed class ModelLens
     readonly Environment plain, classic;
     readonly CameraAttributesPractical lens = new();
     readonly CanvasLayer print = new() { Layer = 1 };
+    ShaderMaterial? film;
+    public void Sample(double seconds) => film?.SetShaderParameter("episode_time",(float)seconds);
     readonly float strength = ProjectSettings.GetSetting("pilot/blur_strength", .42f).AsSingle();
     readonly bool forward;
     public bool Classic { get; private set; }
@@ -35,7 +37,7 @@ sealed class ModelLens
         parent.AddChild(print);
         if (desktop)
         {
-            var film = new ShaderMaterial { Shader = GD.Load<Shader>("res://print.gdshader") };
+            film = new ShaderMaterial { Shader = GD.Load<Shader>("res://print.gdshader") };
             film.SetShaderParameter("safe_frame", args.Contains("--safe-frame") || ProjectSettings.GetSetting("pilot/safe_frame", false).AsBool());
             var rect = new ColorRect { Material = film, MouseFilter = Control.MouseFilterEnum.Ignore };
             print.AddChild(rect);

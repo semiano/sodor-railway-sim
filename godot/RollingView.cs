@@ -6,6 +6,9 @@ namespace Branchworks;
 sealed class RollingView
 {
     readonly Node3D root = new();
+    readonly FaceRig? face;
+    readonly List<(Node3D rod,Vector3 rest,int sign)> rods=[];
+    public Vector3 Mount { get; }
     readonly List<Node3D> wheels = [];
     readonly CpuParticles3D? smoke;
     readonly Plume? plume;
@@ -68,7 +71,7 @@ sealed class RollingView
                 return;
             }
         }
-        const string dark = "20282b", brass = "d6a451", green = "12665f", cream = "f7dda5", red = "a43f2b";
+        const string dark = "20282b", brass = "d6a451", green = "2678ae", cream = "f7dda5", red = "bb3d2e";
         void Box(float x, float y, float z, float a, float b, float c, string color, bool skin = false) =>
             Mesh(root, new BoxMesh { Size = new(a, b, c) }, new(x, y, z), color, skin);
         Box(0, 1, 0, l - .55f, .32f, w - .2f, dark);
@@ -168,7 +171,6 @@ sealed class RollingView
                 Box(-2.94f, 3.16f, 1.12f * sign, 2.48f, 1, .2f, "263b41");
                 foreach (float x in new[] { -4.12f, -2.85f, -1.75f })
                     Box(x, 3.21f, 1.23f * sign, .14f, 1.06f, .2f, green);
-                Box(.25f, .54f, sign * 1.02f, 4.68f, .13f, .11f, "ddd4be");
                 Box(3, .86f, sign * .97f, 1, .66f, .54f, dark);
             }
         }
@@ -214,6 +216,59 @@ sealed class RollingView
                 Cylinder(detail, new(x,2.65f,sign*1.11f), .038f, 4.12f, brass, Vector3.Back);
             }
             Cylinder(detail, new(x-1.26f,y+.12f,0), .065f, .75f, brass, Vector3.Up);
+        }
+        Mount=stock.Id switch
+        {
+            "thomas"=>new(4.23f,2.22f,0), "percy" or "edward"=>new(l/2-.56f,2.19f,0),
+            "diesel"=>new(3.83f,2.09f,0), "toby"=>new(l/2-.25f,2.04f,0),
+            "bertie"=>new(l/2-.24f,1.28f,0), _=>new(l/2-.29f,stock.Kind=="coach"?2.3f:1.77f,0)
+        };
+        if(stock.Kind is "engine" or "coach" or "road" or "truck")
+            face=new(root,Mount,stock.Kind switch { "truck"=>.51f,"road"=>.56f,"coach"=>.75f,_=>stock.Id is "toby" or "diesel"?.79f:.924f },stock.Id);
+        string number=stock.Id switch { "thomas"=>"1","edward"=>"2","percy"=>"6","toby"=>"7","diesel"=>"D","bertie"=>"B",_=>"" };
+        foreach(int side in new[]{-1,1})
+        {
+            if(stock.Kind!="road")
+            {
+                Box(side*(l/2-.14f),.79f,0,.25f,.34f,.14f,dark);
+                Cylinder(root,new(side*(l/2-.095f),.65f,0),.108f,.18f,"685d52",Vector3.Right);
+            }
+            if(!engine && stock.Kind!="road") continue;
+            float y=stock.Kind=="road"?.77f:1.42f;
+            float nose=stock.Kind=="road"?l/2-.29f:l/2-.32f;
+            Cylinder(root,new(nose,y,side*.94f),.147f,.18f,dark,Vector3.Back);
+            Cylinder(root,new(nose+.101f,y,side*.94f),.106f,.035f,"ffe5a2",Vector3.Back);
+            if(stock.Id=="bertie")
+            {
+                Box(l/2-.26f,2.19f,0,.06f,1.21f,.091f,cream);
+                Box(0,1.46f,side*w/2,l-.53f,.12f,.07f,cream);
+                Box(l/2-.26f,.48f,0,.18f,.14f,w,dark);
+            }
+            if(stock.Id=="diesel")
+            {
+                Box(2,1.27f,side*(w/2-.06f),3.82f,.12f,.14f,"e7ba43");
+                Box(2,2.32f,side*(w/2-.06f),3.82f,.055f,.055f,"d5ccaf");
+            }
+            float panel=stock.Id switch { "edward"=>-5,"diesel"=>-2.4f,"percy"=>-2.31f,_=>0 };
+            float z=stock.Id=="thomas"?1.37f:w/2+.048f;
+            float centre=stock.Id=="bertie"?1.12f:stock.Id=="toby"?1.61f:1.96f;
+            if(stock.Id is "thomas" or "percy" or "edward")
+            {
+                float width=stock.Id=="thomas"?4.3f:stock.Id=="percy"?1.9f:4.9f;
+                foreach(int edge in new[]{-1,1})
+                {
+                    Box(panel,centre+edge*.438f,side*z,width,.048f,.028f,red);
+                    Box(panel+edge*width/2,centre,side*z,.048f,.92f,.028f,red);
+                }
+            }
+            root.AddChild(new Label3D { Text=number,FontSize=90,PixelSize=stock.Kind=="road"?.005f:.009f,
+                Position=new(panel,centre,side*(z+.022f)),Rotation=new(0,side==1?0:Mathf.Pi,0),
+                Modulate=new("ffdd75"),OutlineModulate=new("722b1f"),OutlineSize=9 });
+            if(stock.Id is "toby" or "bertie") continue;
+            float start=stock.Id=="edward"?.1f:axles.First(),end=stock.Id=="edward"?2.48f:axles.Last();
+            Vector3 rest=new((start+end)/2,radius,side*1.013f);
+            Box(rest.X,rest.Y,rest.Z,end-start+.18f,.133f,.106f,"d3c8ae");
+            rods.Add((root.GetChild<Node3D>(-1),rest,side));
         }
         SetLook(classic);
     }
@@ -294,12 +349,25 @@ sealed class RollingView
         Mesh(parent, new CylinderMesh { TopRadius = r, BottomRadius = r, Height = length, RadialSegments = 24 }, center, color);
         if (axis != Vector3.Up) parent.GetChild<Node3D>(-1).Rotate(axis, Mathf.Pi / 2);
     }
+    public void Stage(VehicleState? vehicle,Point origin,double time,string emotion,float mouth,float gaze)
+    {
+        root.Visible=vehicle!=null;
+        if(vehicle==null) return;
+        wheelAngle=-vehicle.WheelTravel/radius;
+        Update(vehicle,origin,0,true);
+        face?.Act(time,emotion,mouth,gaze);
+    }
     public void Update(VehicleState v, Point origin, double travel, bool paused)
     {
         root.Position = (v.Position - origin).Vec();
         root.Basis = new Basis(Vector3.Up, -(float)v.Heading) * new Basis(Vector3.Back, (float)v.Grade);
         if (v.Consist != null) wheelAngle -= travel / radius;
         foreach (var axle in wheels) axle.Rotation = Vector3.Back * (float)(wheelAngle % Math.Tau);
+        foreach(var (rod,rest,side) in rods)
+        {
+            float phase=(float)(wheelAngle%Math.Tau)+(side==1?0:Mathf.Pi/2);
+            rod.Position=rest+new Vector3(Mathf.Cos(phase),Mathf.Sin(phase),0)*radius*.427f;
+        }
         if (smoke != null)
         {
             double exhaust = v.Steam?.ExhaustRate ?? 0;

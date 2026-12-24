@@ -109,6 +109,15 @@ sealed class Scenery(Node3D parent, Railway rail, bool classic)
         }
     }
     static Point Corner(Vector2I id) => new(id.X * Size, 0, id.Y * Size);
+    public void Prepare(Point centre, Point origin, GateState[] crossings)
+    {
+        Stream([centre], origin, [], crossings);
+        while(pending.Count>0)
+        {
+            Task.WaitAll(pending.Values.ToArray());
+            Stream([centre], origin, [], crossings);
+        }
+    }
     public void Stream(IEnumerable<Point> cameras, Point origin, string[] granted, GateState[] crossings)
     {
         if (renderOrigin != origin.Vec())

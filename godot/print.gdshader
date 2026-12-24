@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D frame : hint_screen_texture, filter_linear, repeat_disable;
 uniform bool safe_frame;
+uniform float episode_time = -1.;
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * .1031);
@@ -10,7 +11,7 @@ float hash(vec2 p) {
 }
 
 void fragment() {
-	float tick = floor(TIME * 25.);
+	float tick = floor((episode_time < 0. ? TIME : episode_time) * 25.);
 	vec2 weave = vec2(sin(tick * .29), cos(tick * .53)) * .32;
 	vec2 uv = SCREEN_UV + weave * SCREEN_PIXEL_SIZE;
 	vec2 dx = vec2(SCREEN_PIXEL_SIZE.x, 0.);
