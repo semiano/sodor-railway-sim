@@ -1,5 +1,9 @@
 # Branchworks runtime
 
+The default launcher opens [Episode Studio](EPISODES.md), not this shared
+world. Use `docker compose stop` to leave the container stopped with its
+image and ledger intact. Starting Live from the menu requires confirmation.
+
 ```text
 data/*.json, routes/*  ──>  Linux container (one world, no renderer)
                             Simulation @ 20 Hz simulated time
@@ -44,7 +48,7 @@ $editor = (Get-Command Godot_v4.8-stable_mono_win64_console.exe).Source
 # Alternative: $env:SODOR_SERVER = 'ws://localhost:8080/ws'
 # Standalone:
 Remove-Item Env:SODOR_SERVER -ErrorAction SilentlyContinue
-& $editor --path godot
+& $editor --path godot -- --live
 ```
 
 The command-line URL wins over the environment. Without either, the viewer
@@ -73,7 +77,7 @@ file, print its contents or share expanded Compose output.
 | `RAIL_CHAT_ENABLED` | off | Only `1` enables optional remote engine replies |
 | `RAIL_CHAT_URL`, `RAIL_CHAT_MODEL`, `RAIL_CHAT_KEY` | unset | Full HTTPS or loopback completions URL, model and optional key; see [chat data](ARCHITECTURE.md#operations) |
 | `SODOR_SERVER` | unset | Desktop process only, not the authoritative server |
-| `OPENAI_API_KEY` | unset | Optional server-only writing and speech. Never put this in the viewer |
+| `OPENAI_API_KEY` | unset | Server and optional local episode generation only. Never embed in builds or packages |
 | `OPENAI_URL` | `https://api.openai.com/v1` | Trusted API base including the version; HTTPS or loopback |
 | `SODOR_TZ` | `America/New_York` | Host's local IANA time zone for Compose day boundaries |
 | `SODOR_LEDGER` | `/ledger` in Compose | Writable ledger folder; defaults to the executable’s `ledger` folder outside Docker |

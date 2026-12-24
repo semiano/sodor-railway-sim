@@ -1,5 +1,9 @@
 # Service and view boundaries
 
+`EpisodeStudio` is the desktop entry point. It creates `Main` and the
+world source only on explicit live selection. [Episodes](EPISODES.md)
+sample immutable shot plans locally instead, with no server tick.
+
 `Railway` loads district operating data, stock catalogue, route and optional pack.
 `Simulation` advances in 50 ms ticks. `Advance` carries fractional time and
 accepts a multiplier. Only the simulation moves stock. `WorldService` is

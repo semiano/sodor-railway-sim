@@ -1,4 +1,11 @@
-# Branchworks · Branch line live
+# Branchworks · Episode Studio
+
+Double-click `scripts\start-viewer.cmd` to open the picture house. Create,
+watch, scrub or export railway shorts locally. No server starts. See
+[Episode Studio](docs/EPISODES.md) for recording, offline mode, budget,
+package format and the MP4 encoder. Live Sodor remains available separately.
+
+## Live Sodor (opt-in)
 
 The server’s [AI Narrator](docs/BROADCAST.md) sets the tone and picks the live subjects,
 angles and layout for everyone watching: full screen, inset, split or four-up.
@@ -18,7 +25,7 @@ Percy takes the wharf and dairy, Toby works the tramway, Edward connects the
 main line and Diesel sorts Knapford yard. No departure waits for a clock slot.
 
 The board uses the same roster as the catalogue. The vehicles are
-original faceless primitives on an estimated alignment.
+original procedural models on an estimated alignment.
 One world unit is one metre; track gauge is 1,435 mm. See
 [sources and estimates](docs/SOURCES_AND_PROVENANCE.md).
 
@@ -41,18 +48,19 @@ configuration, operations and the path to public hosting.
 Double-click `scripts\start-viewer.cmd`, or from PowerShell:
 
 ```powershell
-.\scripts\start-viewer.ps1                    # server + connected viewer
+.\scripts\start-viewer.ps1                    # episode studio, no Docker
+.\scripts\start-viewer.ps1 -Mode Remote       # server + connected viewer
 .\scripts\start-viewer.ps1 -Mode Standalone   # embedded sim, no Docker
-.\scripts\start-viewer.ps1 -Rebuild           # rebuild the server image first
+.\scripts\start-viewer.ps1 -Mode Remote -Rebuild
 .\scripts\start-viewer.ps1 -Fullscreen
 ```
 
-The script starts the `sodor-sim` container and waits for `/healthz`, then
+In Remote mode only, the script starts the `sodor-sim` container and waits for `/healthz`, then
 builds the Godot C# viewer, imports the project on first run and launches
 Godot with `--server ws://localhost:8080/ws`. It looks for the .NET 10 SDK
 in `.tools\sdk10` (otherwise `PATH`) and for Godot 4.8 .NET in `.tools\godot`,
 on `PATH`, in `-GodotPath` or in `SODOR_GODOT`. Stop the server with
-`docker compose down`.
+`docker compose stop`.
 
 ## Build and run
 
@@ -72,7 +80,7 @@ $editor = (Get-Command Godot_v4.8-stable_mono_win64_console.exe).Source
 & $editor --headless --path godot --editor --quit-after 180
 & $editor --path godot -- --server ws://localhost:8080/ws
 # Or, standalone (leave SODOR_SERVER unset):
-& $editor --path godot
+& $editor --path godot -- --live
 ```
 
 Put the editor directory on PATH or assign `$editor` its full path.
@@ -85,11 +93,11 @@ fewer than two completed jobs per driver.
 For a quick accelerated smoke test:
 
 ```powershell
-& $editor --headless --path godot --fixed-fps 30 --quit-after 850 -- --rate 64
+& $editor --headless --path godot --fixed-fps 30 --quit-after 850 -- --live --rate 64
 ```
 
 For a desktop capture on frame 150, run
-`& $editor --path godot --fixed-fps 60 -- --screenshot (Join-Path $PWD 'pilot.png')`.
+`& $editor --path godot --fixed-fps 60 -- --live --screenshot (Join-Path $PWD 'pilot.png')`.
 
 ## Camera and time
 

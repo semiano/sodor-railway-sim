@@ -49,7 +49,8 @@ changing core ticks, free flight, GUI or network polling.
 
 All patterns and optics are generated locally. This is an original
 model-railway treatment, not a replica of a particular scene. No sampled
-frames, downloaded textures, training, faces or character likenesses.
+frames, downloaded textures or training. `FaceRig` uses painted procedural
+forms, a continuous mouth ribbon and separate eye and brow controls.
 DLSS is not needed for these optical choices; neural transfer would add
 hardware or model dependencies and weaken control over livery and detail.
 [Authorized packs](DATA_PACKS.md) retain their textures. Standard glTF
